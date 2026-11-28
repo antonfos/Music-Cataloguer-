@@ -1,0 +1,185 @@
+# Development Plan
+
+Status: agreed, ready to implement. Scope is defined by `AGENT.md`.
+
+## Resolved decisions
+
+| # | Topic | Decision | Why |
+|---|-------|----------|-----|
+| 1 | User interface | Local web app: FastAPI + Jinja2 + HTMX, HTML5 audio | Fastest to build and test; browser gives playback for free |
+| 2 | Duplicate detection | Chromaprint audio fingerprint (`fpcalc`) stored in Mongo | Catches the same recording across formats, bitrates and bad tags |
+| 3 | Tag source | Clean and normalise existing tags only; no online lookup | Deterministic, no network dependency or match errors |
+| 4 | Transcoding | Non-MP3 (FLAC etc.) transcoded to MP3 192 kbps; existing MP3 files are copied without re-encoding | Avoids lossy-to-lossy re-encoding; keeps repository uniform |
+| 5 | Originals | Moved to a trash folder by default; permanent delete only on explicit choice. Import supports dry-run | Reversible; protects against bad scans |
+| 6 | Playlist export | `.m3u8` file plus copied tracks in the target folder | Portable to other players |
+| 7 | Audio formats in scope | `.mp3`, `.flac` (others reported and skipped) | Matches the stated music folder contents; add formats later |
+| 8 | Database | External MongoDB configured by `MONGODB_URI`, database `music_catalog`, via `pymongo` | Simple synchronous driver; FastAPI runs sync endpoints in a threadpool |
+| 9 | Python | 3.12+, dependencies managed with `uv` / `pyproject.toml` | Current idiomatic setup |
+| 10 | Repository layout | `<repo>/<Artist>/<Artist> - <Title>.mp3`; name collisions get ` (2)`, ` (3)` | Matches requirements 4 and 20-22 |
+| 11 | Unknown metadata | Missing artist becomes `Unknown Artist`; missing title falls back to the source filename stem; missing year/genre stay empty | Nothing is invented |
+| 12 | Deletion safety | Original is deleted/trashed only after the repository copy exists and its fingerprint matches the source | Proves the copy before destructive action |
+| 13 | Packaging | Multi-stage `Dockerfile` with `dev` (reload, test deps, source bind mount) and `prod` (slim, no reload) targets | One image definition, two run modes |
+| 14 | Orchestration | `compose.dev.yml` and `compose.prod.yml`; only the app runs in Docker | MongoDB is external as required |
+| 15 | MongoDB | External server configured by `MONGODB_URI` in `.env`; Linux containers reach a host Mongo via `host.docker.internal:host-gateway` | Keeps data outside Docker; no database container |
+| 16 | Media storage | Host music root bind-mounted at `/music`; repository `/music/repo`, trash `/music/trash`, duplicates `/music/duplicates`, exports `/music/exports`. Container paths are fixed in both modes | Music survives rebuilds and catalog paths stay valid across dev and prod |
+| 17 | Operations | `bin/start.sh`, `bin/stop.sh`, `bin/maintenance.sh` (status, health, logs, shell, test, backup, restore, prune) | One entry point per routine task |
+| 18 | Scan sources | Source folders live under the mounted `/music` root; the scanner skips `repo`, `trash`, `duplicates` and `exports`. Other locations need an extra bind mount | Simple, explicit path handling inside the container |
+
+Deferred (not in initial scope): multi-disc numbering, online metadata enrichment, additional formats (`.m4a`, `.ogg`, `.wav`), remote access/authentication, parallel scanning, registry publishing, CI.
+
+## Architecture
+
+Single Python package, one process, packaged as a Docker image.
+
+```
+Dockerfile          multi-stage: dev, prod
+compose.dev.yml     app only, reload, source mount
+compose.prod.yml    app only, restart policy, no source mount
+.env.example        MONGODB_URI, MUSIC_ROOT, APP_PORT
+bin/
+  start.sh          build and start dev or prod
+  stop.sh           stop the stack
+  maintenance.sh    status, health, logs, shell, test, backup, restore, prune
+app/
+  config.py       env settings (Mongo URI, repo path, trash path)
+  db.py           Mongo client, indexes
+  tags.py         read/normalise/write tags (mutagen)
+  fingerprint.py  fpcalc wrapper
+  transcode.py    ffmpeg wrapper
+  scan.py         walk folders, fingerprint, record pending files
+  library.py      import pending files into repository
+  dedupe.py       group files by fingerprint, apply user decisions
+  playlists.py    playlist CRUD and export
+  web/
+    routes.py     HTML pages + JSON endpoints
+    templates/
+    static/
+tests/
+Docs/
+  PLAN.md
+  Schema.md
+```
+
+External binaries: `ffmpeg` and `fpcalc` (chromaprint). The app checks both at startup and reports a clear error if missing.
+
+## Data flow
+
+1. User enters a source folder under `/music`. A scan walks it (skipping `repo`, `trash`, `duplicates`, `exports`), reads tags and duration with mutagen, computes a fingerprint with `fpcalc`, and stores one `files` document per path with status `pending`.
+2. The review screen lists pending files, flags files whose fingerprint already exists in `tracks`, and flags files with missing tags.
+3. User selects files and starts an import. For each file:
+   - MP3: copy to a temp file and rewrite tags.
+   - FLAC/other: transcode to 192 kbps MP3 with `ffmpeg -map_metadata -1`, then write tags.
+   - Write `Artist`, `Title`, `Album`, `Track`, `Year`, `Genre`; remove comments.
+   - Move to `<repo>/<Artist>/<Artist> - <Title>.mp3`, resolving collisions.
+   - Insert a `tracks` document and mark the `files` document `imported`.
+   - Apply the chosen original policy: keep, move to trash, or delete.
+4. Duplicate review groups files by fingerprint. Per group the user chooses: keep the repository copy and trash/move/delete the duplicates, or move duplicates to a duplicates folder.
+5. Library and player read from `tracks`. The player streams via a range-capable endpoint.
+6. Playlists store track references only. Export writes `.m3u8` plus copies of the tracks.
+
+## Deployment
+
+Two modes, one image definition. MongoDB is external in both.
+
+| | Development | Production |
+|---|---|---|
+| Compose file | `compose.dev.yml` | `compose.prod.yml` |
+| Dockerfile target | `dev` | `prod` |
+| Source | `./app` bind-mounted | baked into image |
+| Server | uvicorn `--reload` | uvicorn, no reload |
+| Port | `8000:8000` | `127.0.0.1:8000:8000` |
+| Restart | none | `unless-stopped` |
+
+- `MONGODB_URI` points at the external MongoDB. Compose adds `extra_hosts: ["host.docker.internal:host-gateway"]` so a Mongo running on the Docker host is reachable on Linux.
+- `MUSIC_ROOT` is a host path bind-mounted at `/music`; the app always uses `/music/repo`, `/music/trash`, `/music/duplicates` and `/music/exports` inside the container. Source folders are scanned from `/music`, skipping those four subfolders. Exports are written under `/music/exports`.
+- Configuration lives in `.env` (template in `.env.example`). Defaults: `MONGODB_URI=mongodb://host.docker.internal:27017`, `MUSIC_ROOT=./music`, `APP_PORT=8000`.
+- The app exposes `GET /health`, which pings Mongo. `start.sh` waits for it and fails with a clear message if the external database is unreachable.
+
+Scripts:
+
+| Command | Purpose |
+|---------|---------|
+| `bin/start.sh [dev\|prod]` | Build, start, wait for health, print URL |
+| `bin/stop.sh [dev\|prod] [--clean]` | Stop the stack; `--clean` also removes built images |
+| `bin/maintenance.sh status` | Container state |
+| `bin/maintenance.sh health` | App and Mongo health |
+| `bin/maintenance.sh logs [service]` | Follow logs |
+| `bin/maintenance.sh shell [service]` | Shell in a running container |
+| `bin/maintenance.sh test` | Run pytest in the dev image |
+| `bin/maintenance.sh backup` | `mongodump` to `backups/` |
+| `bin/maintenance.sh restore <file>` | `mongorestore` with confirmation |
+| `bin/maintenance.sh prune` | Remove dangling images |
+
+Backups use a local `mongodump` when installed, otherwise a one-off `mongo:8` container on host networking. Override the tools image with `MONGO_TOOLS_IMAGE`.
+
+## Phases
+
+### Phase 0 - Scaffolding
+- `pyproject.toml`, package skeleton, config, Mongo connection and index creation.
+- Multi-stage `Dockerfile`, `compose.dev.yml`, `compose.prod.yml`, `.env.example`, `.dockerignore`.
+- `bin/start.sh`, `bin/stop.sh`, `bin/maintenance.sh`; both compose files use an external Mongo.
+- `/health` endpoint that pings Mongo.
+- Startup check for `ffmpeg` and `fpcalc`.
+- Tests: config parsing, index creation, health endpoint with a mocked Mongo.
+- Proof: `bin/start.sh dev` reaches healthy against an external Mongo, `bin/stop.sh dev` stops cleanly.
+
+### Phase 1 - Scan and catalog
+- Folder walk over `.mp3` and `.flac`, skip already-known paths and the repository, trash, duplicates and export folders.
+- Read tags/duration (mutagen) and fingerprint (`fpcalc -json`).
+- Persist `files` records with status `pending`; persist a `scans` progress record.
+- CLI: `python -m app scan <folder>` and web scan page.
+- Tests: scan a fixture folder, correct counts, re-scan is idempotent, unsupported files reported.
+
+### Phase 2 - Normalise, transcode, import
+- Tag normalisation: trim whitespace, title-case nothing (preserve user casing), clear comments and unknown frames.
+- MP3 copy path and FLAC transcode path; verify output with `ffprobe` (codec mp3, 192k target).
+- Filename and artist-folder sanitising; collision handling.
+- Import one file and a batch; dry-run mode.
+- Original policy: keep, trash, delete; verify fingerprint before destructive action.
+- Tests: tags on output, path layout, collision names, dry-run changes nothing, trash/delete behaviour.
+
+### Phase 3 - Duplicate resolution
+- Group `files` and `tracks` by fingerprint; count wasted bytes.
+- Web group view with per-group decision: keep repository copy, move duplicates to a folder, or trash them.
+- Tests: grouping across MP3/FLAC of the same audio, decisions applied once, no track removed while referenced by a playlist.
+
+### Phase 4 - Library, search, player
+- Library page with text search, artist/album/genre/year filters, pagination.
+- Track detail and delete-from-catalog (does not delete the file).
+- Streaming endpoint with HTTP range support; persistent player bar with queue.
+- Tests: search/filter results, range request returns 206, unknown track returns 404.
+
+### Phase 5 - Playlists and export
+- Create, rename, delete playlists; add/remove tracks; reorder.
+- Export to a chosen folder: `playlist.m3u8` with relative paths plus copied tracks; collision-safe.
+- Tests: m3u8 content and order, files copied, missing track reported.
+
+### Phase 6 - Hardening and documentation
+- End-to-end test: scan fixtures, import, dedupe, playlist export.
+- README with setup, binaries, run instructions, safety notes.
+- Final pass against `AGENT.md` requirements.
+
+## Testing strategy
+
+- `pytest`; `mongomock` for unit tests so no Mongo server is needed.
+- Integration tests use real `ffmpeg` and `fpcalc`, generating short sine-wave fixtures at test time.
+- Every phase must prove success with passing tests before moving on; results recorded in the phase summary.
+- Test database name is separate (`music_catalog_test`) when a real Mongo is used.
+- `bin/maintenance.sh test` runs the suite inside the dev image; integration tests use the external Mongo and require `ffmpeg`/`fpcalc` in the image.
+
+## Acceptance criteria
+
+- A folder can be scanned and every supported track appears in Mongo with title, artist, album, year, genre, duration and location.
+- Imports produce `MP3 192 kbps` files under `<repo>/<Artist>/` with clean tags and `Artist - Title` filenames.
+- Duplicate recordings are detected across formats and can be trashed, deleted or moved.
+- Originals are only removed after a verified repository copy.
+- Tracks can be searched, filtered and played in the browser.
+- Playlists can be created and exported as `.m3u8` plus files.
+
+## Risks
+
+- `fpcalc` is a separate install; startup check and README cover it.
+- Long scans must not block the web request: scans run in a background thread with progress in `scans`.
+- Tag quality varies; the review screen surfaces missing fields rather than guessing.
+- The external Mongo must be reachable from the container; `/health` and `start.sh` fail fast with the URI in the error.
+- Backups need `mongodump` on the host or the `mongo:8` tools container; remote URIs must be reachable from that container.

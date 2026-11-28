@@ -1,0 +1,145 @@
+# Database Schema
+
+Database: `music_catalog` (MongoDB). All timestamps are UTC `datetime`.
+
+## Collection: `tracks`
+
+One document per song in the repository. Source of truth for the catalog.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `_id` | ObjectId | |
+| `fingerprint` | string | Chromaprint fingerprint; unique |
+| `title` | string | Required |
+| `artist` | string | `Unknown Artist` when missing |
+| `album` | string | May be empty |
+| `year` | int or null | |
+| `genre` | string | May be empty |
+| `track` | int or null | Track number |
+| `duration` | float | Seconds |
+| `bitrate` | int | kbps of repository file |
+| `format` | string | `mp3` |
+| `path` | string | Absolute path in the repository, always under `/music/repo` |
+| `size` | int | Bytes |
+| `added_at` | datetime | |
+| `updated_at` | datetime | |
+
+Indexes:
+
+- `{ fingerprint: 1 }` unique
+- `{ artist: 1, album: 1 }`
+- `{ title: "text", artist: "text", album: "text" }` (library search)
+- `{ path: 1 }` unique
+
+Example:
+
+```json
+{
+  "_id": "66f1c0...",
+  "fingerprint": "AQADtE...",
+  "title": "Blue in Green",
+  "artist": "Miles Davis",
+  "album": "Kind of Blue",
+  "year": 1959,
+  "genre": "Jazz",
+  "track": 3,
+  "duration": 337.2,
+  "bitrate": 192,
+  "format": "mp3",
+  "path": "/music/repo/Miles Davis/Miles Davis - Blue in Green.mp3",
+  "size": 8103424,
+  "added_at": "2026-11-28T12:00:00Z",
+  "updated_at": "2026-11-28T12:00:00Z"
+}
+```
+
+## Collection: `files`
+
+One document per audio file found during a scan. Holds the review and import state.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `_id` | ObjectId | |
+| `scan_id` | ObjectId | Reference to `scans` |
+| `path` | string | Absolute source path; unique |
+| `filename` | string | Original file name |
+| `format` | string | `mp3`, `flac` |
+| `size` | int | Bytes |
+| `duration` | float | Seconds |
+| `fingerprint` | string | Chromaprint fingerprint |
+| `tags` | object | Raw extracted `title`, `artist`, `album`, `year`, `genre`, `track` |
+| `status` | string | `pending`, `imported`, `duplicate`, `skipped`, `error` |
+| `track_id` | ObjectId or null | Set when imported |
+| `duplicate_of` | ObjectId or null | Existing `tracks._id` with same fingerprint |
+| `error` | string or null | Reason for `error` status |
+| `created_at` | datetime | |
+| `updated_at` | datetime | |
+
+Indexes:
+
+- `{ path: 1 }` unique
+- `{ fingerprint: 1 }`
+- `{ status: 1 }`
+- `{ scan_id: 1 }`
+
+## Collection: `scans`
+
+Progress record for one scan run.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `_id` | ObjectId | |
+| `root` | string | Folder scanned |
+| `status` | string | `running`, `completed`, `failed` |
+| `total` | int | Files discovered |
+| `processed` | int | Files handled so far |
+| `added` | int | New `files` documents |
+| `skipped` | int | Known paths or unsupported formats |
+| `errors` | int | Files that failed fingerprint/tag reading |
+| `started_at` | datetime | |
+| `finished_at` | datetime or null | |
+
+Index: `{ started_at: -1 }`
+
+## Collection: `playlists`
+
+Playlist metadata and ordered track references. No audio is stored here.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `_id` | ObjectId | |
+| `name` | string | Required |
+| `track_ids` | array of ObjectId | Ordered; references `tracks._id` |
+| `created_at` | datetime | |
+| `updated_at` | datetime | |
+
+Indexes: `{ name: 1 }`, `{ updated_at: -1 }`
+
+Example:
+
+```json
+{
+  "_id": "66f1d2...",
+  "name": "Late Night",
+  "track_ids": ["66f1c0...", "66f1c1..."],
+  "created_at": "2026-11-28T12:10:00Z",
+  "updated_at": "2026-11-28T12:10:00Z"
+}
+```
+
+## Relationships
+
+- `files.track_id` -> `tracks._id` (set on import)
+- `files.duplicate_of` -> `tracks._id` (set when the fingerprint already exists)
+- `files.scan_id` -> `scans._id`
+- `playlists.track_ids[]` -> `tracks._id`
+
+Deleting a track is blocked while any playlist references it; the API returns the playlists that do.
+
+## Lifecycle
+
+1. Scan creates a `scans` document and `files` documents with status `pending`.
+2. Import creates a `tracks` document and sets `files.status = imported`, `files.track_id`.
+3. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
+4. Duplicate resolution moves or deletes the source file and sets status `skipped`.
+5. Unsupported or unreadable files are stored as `skipped` or `error` for visibility.
