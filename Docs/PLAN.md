@@ -125,6 +125,7 @@ Status: complete (2026-11-28). 12 tests pass locally and in the dev image. Both 
 - Proof: `bin/start.sh dev` reaches healthy against an external Mongo, `bin/stop.sh dev` stops cleanly.
 
 ### Phase 1 - Scan and catalog
+Status: complete (2026-11-28). 25 tests pass in the dev image, including a real MP3/FLAC scan. CLI and web scans were verified against the external MongoDB; re-scans skip known paths, and test records were removed afterwards.
 - Folder walk over `.mp3` and `.flac`, skip already-known paths and the repository, trash, duplicates and export folders.
 - Read tags/duration (mutagen) and fingerprint (`fpcalc -json`).
 - Persist `files` records with status `pending`; persist a `scans` progress record.

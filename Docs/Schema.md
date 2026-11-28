@@ -91,13 +91,15 @@ Progress record for one scan run.
 | `_id` | ObjectId | |
 | `root` | string | Folder scanned |
 | `status` | string | `running`, `completed`, `failed` |
-| `total` | int | Files discovered |
-| `processed` | int | Files handled so far |
-| `added` | int | New `files` documents |
-| `skipped` | int | Known paths or unsupported formats |
-| `errors` | int | Files that failed fingerprint/tag reading |
+| `total` | int | Supported audio files discovered |
+| `processed` | int | Supported files handled so far |
+| `added` | int | New `files` documents, including error records |
+| `skipped` | int | Paths already present in `files` |
+| `errors` | int | Files that failed tag or fingerprint reading |
+| `unsupported` | int | Files with an extension other than `.mp3` or `.flac` |
 | `started_at` | datetime | |
 | `finished_at` | datetime or null | |
+| `error` | string or null | Reason the scan failed as a whole |
 
 Index: `{ started_at: -1 }`
 
@@ -142,4 +144,4 @@ Deleting a track is blocked while any playlist references it; the API returns th
 2. Import creates a `tracks` document and sets `files.status = imported`, `files.track_id`.
 3. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
 4. Duplicate resolution moves or deletes the source file and sets status `skipped`.
-5. Unsupported or unreadable files are stored as `skipped` or `error` for visibility.
+5. Unsupported files are counted on the scan; unreadable supported files are stored with status `error` for visibility.

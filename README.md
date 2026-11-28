@@ -6,9 +6,9 @@ The collection is indexed in MongoDB, duplicates are detected by audio fingerpri
 
 ## Status
 
-Phase 0 complete: application skeleton, external MongoDB connection, health check, Docker dev/prod stacks and test harness. Feature work continues through the phases in [Docs/PLAN.md](Docs/PLAN.md); the data model is in [Docs/Schema.md](Docs/Schema.md).
+Phase 1 complete: scanning and cataloging MP3/FLAC files with tags, duration and Chromaprint fingerprints, through the CLI and web UI. Next is import and normalisation. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
 
-## Planned features
+## Features
 
 - Scan a folder and catalog title, artist, album, year, genre, duration and location.
 - Detect duplicate recordings across MP3 and FLAC using Chromaprint fingerprints.
@@ -82,6 +82,22 @@ bin/stop.sh prod
 
 Development mounts `./app`, enables uvicorn reload, and includes test dependencies.
 
+## Scanning
+
+Open `http://127.0.0.1:8000/scan`, or run the CLI inside the container:
+
+```bash
+docker compose -f compose.dev.yml exec app python -m app scan /music/inbox
+```
+
+Outside Docker, with `MUSIC_ROOT` and `MONGODB_URI` set:
+
+```bash
+python -m app scan ./music/inbox
+```
+
+Supported formats are `.mp3` and `.flac`. Scans skip the `repo`, `trash`, `duplicates` and `exports` folders. New files are stored as `pending`; import and tag normalisation arrive in Phase 2.
+
 ## Maintenance
 
 ```bash
@@ -115,4 +131,4 @@ bin/maintenance.sh prune
 bin/maintenance.sh test
 ```
 
-The suite uses pytest and mongomock for unit tests. Integration tests generate short audio fixtures with ffmpeg and require `fpcalc`; both binaries are installed in the application image.
+The suite uses pytest and mongomock for unit tests. Integration tests generate short audio fixtures with ffmpeg and require `fpcalc`; both binaries are installed in the application image, and the integration tests are skipped when they are missing.

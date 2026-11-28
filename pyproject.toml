@@ -31,6 +31,10 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "integration: requires ffmpeg and fpcalc",
+]
 
 [tool.ruff]
 line-length = 100
