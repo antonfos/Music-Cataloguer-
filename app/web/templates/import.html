@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Import - Music Catalog{% endblock %}
+{% block content %}
+<h1>Import pending files</h1>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<p>
+  {{ total }} pending file(s).
+  {% if total > files|length %}Showing the first {{ files|length }}.{% endif %}
+</p>
+
+{% if files %}
+<form method="post" action="/import">
+  <table>
+    <thead>
+      <tr>
+        <th></th>
+        <th>File</th>
+        <th>Artist</th>
+        <th>Title</th>
+        <th>Album</th>
+        <th>Year</th>
+        <th>Length</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for file in files %}
+      {% set tags = file.tags or {} %}
+      <tr>
+        <td><input type="checkbox" name="file_ids" value="{{ file._id }}" checked></td>
+        <td>{{ file.filename }}</td>
+        <td>{{ tags.get("artist") or "" }}</td>
+        <td>{{ tags.get("title") or "" }}</td>
+        <td>{{ tags.get("album") or "" }}</td>
+        <td>{{ tags.get("year") or "" }}</td>
+        <td>{{ "%.0f s"|format(file.duration) if file.duration else "" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="row">
+    <label>
+      Originals
+      <select name="original_policy">
+        <option value="trash" selected>Move to trash</option>
+        <option value="keep">Keep</option>
+        <option value="delete">Delete permanently</option>
+      </select>
+    </label>
+    <label><input type="checkbox" name="dry_run"> Dry run</label>
+    <button type="submit">Import selected</button>
+  </div>
+</form>
+{% else %}
+<p>No pending files. <a href="/scan">Scan a folder</a> first.</p>
+{% endif %}
+{% endblock %}

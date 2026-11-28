@@ -71,7 +71,7 @@ One document per audio file found during a scan. Holds the review and import sta
 | `status` | string | `pending`, `imported`, `duplicate`, `skipped`, `error` |
 | `track_id` | ObjectId or null | Set when imported |
 | `duplicate_of` | ObjectId or null | Existing `tracks._id` with same fingerprint |
-| `error` | string or null | Reason for `error` status |
+| `error` | string or null | Scan failure (status `error`), or the reason an import failed (status stays `pending` so it can be retried) |
 | `created_at` | datetime | |
 | `updated_at` | datetime | |
 
@@ -141,7 +141,8 @@ Deleting a track is blocked while any playlist references it; the API returns th
 ## Lifecycle
 
 1. Scan creates a `scans` document and `files` documents with status `pending`.
-2. Import creates a `tracks` document and sets `files.status = imported`, `files.track_id`.
-3. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
-4. Duplicate resolution moves or deletes the source file and sets status `skipped`.
-5. Unsupported files are counted on the scan; unreadable supported files are stored with status `error` for visibility.
+2. Import creates a `tracks` document only after the output codec, bitrate and fingerprint are verified, then sets `files.status = imported`, `files.track_id` and clears `error`.
+3. A failed import leaves `files.status = pending` with `error`, so the next import retries it.
+4. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
+5. Duplicate resolution moves or deletes the source file and sets status `skipped`.
+6. Unsupported files are counted on the scan; unreadable supported files are stored with status `error` for visibility.

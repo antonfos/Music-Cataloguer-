@@ -4,6 +4,7 @@ services:
       context: .
       target: dev
     image: music-catalog:dev
+    user: "${PUID:-1000}:${PGID:-1000}"
     environment:
       MONGODB_URI: ${MONGODB_URI:-mongodb://host.docker.internal:27017}
       DB_NAME: ${DB_NAME:-music_catalog}

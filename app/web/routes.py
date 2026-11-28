@@ -14,6 +14,7 @@ from pymongo.errors import PyMongoError
 from app.checks import missing_binaries
 from app.config import Settings, get_settings
 from app.db import create_client, ensure_indexes, ping
+from app.library import ORIGINAL_POLICIES, import_files
 from app.scan import create_scan, scan_folder, validate_scan_root
 
 log = logging.getLogger(__name__)
@@ -31,6 +32,11 @@ def _run_scan(settings: Settings, db, root: Path, scan_id: ObjectId) -> None:
 
 def _recent_scans(db):
     return list(db.scans.find().sort("started_at", -1).limit(10))
+
+
+def _pending_files(db):
+    files = list(db.files.find({"status": "pending"}).sort("path", 1).limit(200))
+    return files, db.files.count_documents({"status": "pending"})
 
 
 @asynccontextmanager
@@ -148,6 +154,62 @@ def create_app(
             request,
             "scan_detail.html",
             {"scan": scan, "files": files},
+        )
+
+    @app.get("/import")
+    def import_page(request: Request):
+        files, total = _pending_files(request.app.state.db)
+        return templates.TemplateResponse(
+            request,
+            "import.html",
+            {"files": files, "total": total, "error": None},
+        )
+
+    @app.post("/import")
+    def run_import(
+        request: Request,
+        file_ids: list[str] = Form(default_factory=list),
+        original_policy: str = Form("trash"),
+        dry_run: bool = Form(False),
+    ):
+        db = request.app.state.db
+        settings = request.app.state.settings
+        files, total = _pending_files(db)
+
+        if original_policy not in ORIGINAL_POLICIES:
+            return templates.TemplateResponse(
+                request,
+                "import.html",
+                {"files": files, "total": total, "error": "unknown original policy"},
+                status_code=400,
+            )
+
+        ids = []
+        for raw in file_ids:
+            try:
+                ids.append(ObjectId(raw))
+            except (InvalidId, TypeError):
+                continue
+
+        if not ids:
+            return templates.TemplateResponse(
+                request,
+                "import.html",
+                {"files": files, "total": total, "error": "select at least one file"},
+                status_code=400,
+            )
+
+        results = import_files(
+            settings,
+            db,
+            file_ids=ids,
+            original_policy=original_policy,
+            dry_run=dry_run,
+        )
+        return templates.TemplateResponse(
+            request,
+            "import_results.html",
+            {"results": results, "dry_run": dry_run},
         )
 
     return app

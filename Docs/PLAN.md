@@ -24,6 +24,7 @@ Status: agreed, ready to implement. Scope is defined by `AGENT.md`.
 | 16 | Media storage | Host music root bind-mounted at `/music`; repository `/music/repo`, trash `/music/trash`, duplicates `/music/duplicates`, exports `/music/exports`. Container paths are fixed in both modes | Music survives rebuilds and catalog paths stay valid across dev and prod |
 | 17 | Operations | `bin/start.sh`, `bin/stop.sh`, `bin/maintenance.sh` (status, health, logs, shell, test, backup, restore, prune) | One entry point per routine task |
 | 18 | Scan sources | Source folders live under the mounted `/music` root; the scanner skips `repo`, `trash`, `duplicates` and `exports`. Other locations need an extra bind mount | Simple, explicit path handling inside the container |
+| 19 | File ownership | Containers run as `PUID:PGID`, defaulting to the invoking user's UID/GID; `bin/` scripts export them | Files written to the host music folder stay owned by the user, not root |
 
 Deferred (not in initial scope): multi-disc numbering, online metadata enrichment, additional formats (`.m4a`, `.ogg`, `.wav`), remote access/authentication, parallel scanning, registry publishing, CI.
 
@@ -35,7 +36,7 @@ Single Python package, one process, packaged as a Docker image.
 Dockerfile          multi-stage: dev, prod
 compose.dev.yml     app only, reload, source mount
 compose.prod.yml    app only, restart policy, no source mount
-.env.example        MONGODB_URI, MUSIC_ROOT, APP_PORT
+.env.example        MONGODB_URI, MUSIC_ROOT, APP_PORT, PUID, PGID
 bin/
   start.sh          build and start dev or prod
   stop.sh           stop the stack
@@ -43,7 +44,8 @@ bin/
 app/
   config.py       env settings (Mongo URI, repo path, trash path)
   db.py           Mongo client, indexes
-  tags.py         read/normalise/write tags (mutagen)
+  tags.py         read/write tags (mutagen)
+  normalise.py    clean tags, sanitise names, choose artist folder and filename
   fingerprint.py  fpcalc wrapper
   transcode.py    ffmpeg wrapper
   scan.py         walk folders, fingerprint, record pending files
@@ -92,7 +94,8 @@ Two modes, one image definition. MongoDB is external in both.
 
 - `MONGODB_URI` points at the external MongoDB. Compose adds `extra_hosts: ["host.docker.internal:host-gateway"]` so a Mongo running on the Docker host is reachable on Linux.
 - `MUSIC_ROOT` is a host path bind-mounted at `/music`; the app always uses `/music/repo`, `/music/trash`, `/music/duplicates` and `/music/exports` inside the container. Source folders are scanned from `/music`, skipping those four subfolders. Exports are written under `/music/exports`.
-- Configuration lives in `.env` (template in `.env.example`). Defaults: `MONGODB_URI=mongodb://host.docker.internal:27017`, `MUSIC_ROOT=./music`, `APP_PORT=8000`.
+- Configuration lives in `.env` (template in `.env.example`). Defaults: `MONGODB_URI=mongodb://host.docker.internal:27017`, `MUSIC_ROOT=./music`, `APP_PORT=8000`, `PUID`/`PGID` set to the invoking user by the `bin/` scripts.
+- Both compose files run the container as `PUID:PGID`, so repository, trash and export files are owned by the host user. pytest writes its cache to `/tmp/pytest_cache` to avoid writing into the bind-mounted source tree.
 - The app exposes `GET /health`, which pings Mongo. `start.sh` waits for it and fails with a clear message if the external database is unreachable.
 
 Scripts:
@@ -133,12 +136,14 @@ Status: complete (2026-11-28). 25 tests pass in the dev image, including a real 
 - Tests: scan a fixture folder, correct counts, re-scan is idempotent, unsupported files reported.
 
 ### Phase 2 - Normalise, transcode, import
-- Tag normalisation: trim whitespace, title-case nothing (preserve user casing), clear comments and unknown frames.
-- MP3 copy path and FLAC transcode path; verify output with `ffprobe` (codec mp3, 192k target).
-- Filename and artist-folder sanitising; collision handling.
-- Import one file and a batch; dry-run mode.
-- Original policy: keep, trash, delete; verify fingerprint before destructive action.
-- Tests: tags on output, path layout, collision names, dry-run changes nothing, trash/delete behaviour.
+Status: complete (2026-11-28). 47 tests pass locally and in the dev image, including real FLAC transcodes and MP3 copies. End-to-end scan, dry-run, CLI import and web import were verified against the external MongoDB; FLAC output was 192 kbps, MP3 output kept its 128 kbps bitrate, comments were removed, originals moved to trash, and test records/files were cleaned up afterwards. Container-written files were confirmed owned by the host UID/GID.
+- Tag normalisation: collapse whitespace, preserve casing, fall back to the filename stem for a missing title, use `Unknown Artist` for a missing artist, and clear every other frame including comments.
+- MP3 copy path and FLAC transcode path (`-map_metadata -1`, libmp3lame 192k); verify output with `ffprobe` (codec mp3, 180-200 kbps for transcodes).
+- Filename and artist-folder sanitising; collision handling with ` (2)`, ` (3)`.
+- Import one file or a batch; dry-run mode reports planned destinations without changing anything.
+- Fingerprint lookup marks files already in `tracks` as `duplicate` and skips them.
+- Original policy: keep, trash, delete; the output fingerprint must equal the source before the original is touched. Failed imports stay `pending` with an error so they can be retried.
+- Tests: tags on output, path layout, collision names, dry-run changes nothing, duplicate detection, trash/delete behaviour, fingerprint mismatch safety.
 
 ### Phase 3 - Duplicate resolution
 - Group `files` and `tracks` by fingerprint; count wasted bytes.

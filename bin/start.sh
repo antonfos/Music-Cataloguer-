@@ -29,6 +29,9 @@ else
   echo "warning: .env not found, using defaults from $COMPOSE_FILE" >&2
 fi
 
+export PUID="${PUID:-$(id -u)}"
+export PGID="${PGID:-$(id -g)}"
+
 APP_PORT="${APP_PORT:-8000}"
 APP_URL="http://127.0.0.1:$APP_PORT"
 

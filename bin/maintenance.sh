@@ -16,6 +16,9 @@ if [[ -f .env ]]; then
   set +a
 fi
 
+export PUID="${PUID:-$(id -u)}"
+export PGID="${PGID:-$(id -g)}"
+
 MONGO_URI="${MONGODB_URI:-mongodb://localhost:27017}"
 APP_URL="http://127.0.0.1:${APP_PORT:-8000}"
 

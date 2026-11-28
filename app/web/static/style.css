@@ -61,10 +61,21 @@ form .row {
   flex-wrap: wrap;
 }
 
-input {
+input:not([type="checkbox"]) {
   padding: 0.45rem 0.6rem;
   font: inherit;
   flex: 1 1 24rem;
+}
+
+select {
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+}
+
+label {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
 }
 
 button {
@@ -85,8 +96,21 @@ button {
   color: #1e8449;
 }
 
+.status-imported {
+  color: #1e8449;
+}
+
 .status-running {
   color: #b9770e;
+}
+
+.status-duplicate,
+.status-planned {
+  color: #b9770e;
+}
+
+.status-skipped {
+  opacity: 0.7;
 }
 
 .status-failed,

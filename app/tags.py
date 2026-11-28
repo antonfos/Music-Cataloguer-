@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import mutagen
+from mutagen.id3 import ID3, TALB, TCON, TDRC, TIT2, TPE1, TRCK
+from mutagen.mp3 import MP3
 
 
 @dataclass(frozen=True)
@@ -52,3 +54,19 @@ def read_tags(path: Path) -> tuple[TrackTags, float]:
         track=parse_track(first("tracknumber", "track")),
     )
     return tags, float(audio.info.length)
+
+
+def write_tags(path: Path, tags) -> None:
+    audio = MP3(path)
+    audio.tags = ID3()
+    audio.tags.add(TIT2(encoding=3, text=tags.title))
+    audio.tags.add(TPE1(encoding=3, text=tags.artist))
+    if tags.album:
+        audio.tags.add(TALB(encoding=3, text=tags.album))
+    if tags.year is not None:
+        audio.tags.add(TDRC(encoding=3, text=str(tags.year)))
+    if tags.genre:
+        audio.tags.add(TCON(encoding=3, text=tags.genre))
+    if tags.track is not None:
+        audio.tags.add(TRCK(encoding=3, text=str(tags.track)))
+    audio.save()

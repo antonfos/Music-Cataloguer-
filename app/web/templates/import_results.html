@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Import results - Music Catalog{% endblock %}
+{% block content %}
+<h1>Import results{% if dry_run %} (dry run){% endif %}</h1>
+
+<table>
+  <thead>
+    <tr>
+      <th>File</th>
+      <th>Status</th>
+      <th>Destination or message</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for result in results %}
+    <tr>
+      <td>{{ result.filename }}</td>
+      <td class="status-{{ result.status }}">{{ result.status }}</td>
+      <td>{{ result.path or result.message or "" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<p><a href="/import">Back to pending files</a></p>
+{% endblock %}

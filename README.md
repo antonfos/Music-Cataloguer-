@@ -6,7 +6,7 @@ The collection is indexed in MongoDB, duplicates are detected by audio fingerpri
 
 ## Status
 
-Phase 1 complete: scanning and cataloging MP3/FLAC files with tags, duration and Chromaprint fingerprints, through the CLI and web UI. Next is import and normalisation. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
+Phase 2 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, duplicate detection and import into the repository, through the CLI and web UI. Next is duplicate resolution. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
 
 ## Features
 
@@ -58,8 +58,12 @@ Copy `.env.example` to `.env` and adjust:
 | `DB_NAME` | `music_catalog` | Database name |
 | `MUSIC_ROOT` | `./music` | Host folder mounted at `/music` |
 | `APP_PORT` | `8000` | Host port for the web UI |
+| `PUID` | current user | UID the container runs and writes files as |
+| `PGID` | current group | GID the container runs and writes files as |
 
 The database name is `music_catalog`; tests use `music_catalog_test`.
+
+The container runs as `PUID:PGID`, so files written to the mounted music folder stay owned by your user instead of root. `bin/start.sh` and `bin/maintenance.sh` default both values to the UID/GID of whoever runs them; set them explicitly in `.env` if the stack runs as a different user or through a scheduler.
 
 MongoDB is never started by Compose. On Linux, the app container reaches a database running on the Docker host through `host.docker.internal:host-gateway`. For a remote database, use its normal URI. A database bound only to `127.0.0.1` on the host is not reachable from the container; bind it to an interface Docker can reach or point `MONGODB_URI` at a remote server.
 
@@ -96,7 +100,29 @@ Outside Docker, with `MUSIC_ROOT` and `MONGODB_URI` set:
 python -m app scan ./music/inbox
 ```
 
-Supported formats are `.mp3` and `.flac`. Scans skip the `repo`, `trash`, `duplicates` and `exports` folders. New files are stored as `pending`; import and tag normalisation arrive in Phase 2.
+Supported formats are `.mp3` and `.flac`. Scans skip the `repo`, `trash`, `duplicates` and `exports` folders. New files are stored as `pending`.
+
+## Importing
+
+Open `http://127.0.0.1:8000/import` to review pending files, choose an original policy and optionally run a dry run. The same flow is available from the CLI:
+
+```bash
+docker compose -f compose.dev.yml exec app python -m app import --dry-run
+docker compose -f compose.dev.yml exec app python -m app import --originals trash
+docker compose -f compose.dev.yml exec app python -m app import --originals keep --limit 10
+```
+
+Selected paths restrict the run to matching catalog entries. Without paths, every pending file is imported.
+
+For each file:
+
+- A fingerprint already present in `tracks` marks the file `duplicate` and skips it.
+- An MP3 is copied and retagged; a FLAC is transcoded to MP3 192 kbps with `ffmpeg`.
+- Tags are rewritten from the normalised values, comments are removed, and the file is written as `<repo>/<Artist>/<Artist> - <Title>.mp3`.
+- The output must report MP3 with the expected bitrate and an identical fingerprint before it is accepted.
+- The original is kept, moved to `trash/`, or deleted according to the chosen policy, and only after the verified copy exists.
+
+A failed import leaves the file `pending` with an `error` message so it can be retried. Import status and counts are printed by the CLI and shown on the results page.
 
 ## Maintenance
 
@@ -117,6 +143,7 @@ bin/maintenance.sh prune
 - Originals are moved to `trash/` by default. Permanent deletion is an explicit choice.
 - A source file is removed only after the repository copy exists and its fingerprint matches.
 - Import supports a dry run.
+- Imported files are written as your host user, so the music folder stays manageable without root.
 - Playlist export copies files; the repository remains the source of truth.
 
 ## Documentation

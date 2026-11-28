@@ -1,8 +1,4 @@
-import subprocess
-
 import pytest
-from mutagen.easyid3 import EasyID3
-from mutagen.flac import FLAC
 
 from app.checks import missing_binaries
 from app.scan import scan_folder
@@ -13,40 +9,7 @@ pytestmark = [
 ]
 
 
-def make_audio(path, title, artist, album, year, genre, track):
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-y",
-            "-loglevel",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "sine=frequency=440:duration=5",
-            str(path),
-        ],
-        check=True,
-    )
-
-    if path.suffix == ".mp3":
-        tags = EasyID3()
-    else:
-        tags = FLAC(path)
-
-    tags["title"] = title
-    tags["artist"] = artist
-    tags["album"] = album
-    tags["date"] = year
-    tags["genre"] = genre
-    tags["tracknumber"] = track
-    if path.suffix == ".mp3":
-        tags.save(path)
-    else:
-        tags.save()
-
-
-def test_scan_reads_tags_and_fingerprints(settings, db):
+def test_scan_reads_tags_and_fingerprints(settings, db, make_audio):
     inbox = settings.music_root / "inbox"
     inbox.mkdir(parents=True)
     make_audio(inbox / "alpha.mp3", "Alpha", "Artist A", "Album A", "1999", "Rock", "3")
