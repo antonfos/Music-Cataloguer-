@@ -68,9 +68,11 @@ One document per audio file found during a scan. Holds the review and import sta
 | `duration` | float | Seconds |
 | `fingerprint` | string | Chromaprint fingerprint |
 | `tags` | object | Raw extracted `title`, `artist`, `album`, `year`, `genre`, `track` |
-| `status` | string | `pending`, `imported`, `duplicate`, `skipped`, `error` |
+| `status` | string | `pending`, `imported`, `duplicate`, `skipped`, `error`. `skipped` is set when a duplicate copy is moved or deleted |
 | `track_id` | ObjectId or null | Set when imported |
 | `duplicate_of` | ObjectId or null | Existing `tracks._id` with same fingerprint |
+| `resolution` | string or null | Duplicate decision: `kept`, `moved`, `trashed`, `deleted`, `missing`. Null or absent while unresolved |
+| `resolved_at` | datetime or null | When the duplicate decision was applied |
 | `error` | string or null | Scan failure (status `error`), or the reason an import failed (status stays `pending` so it can be retried) |
 | `created_at` | datetime | |
 | `updated_at` | datetime | |
@@ -144,5 +146,6 @@ Deleting a track is blocked while any playlist references it; the API returns th
 2. Import creates a `tracks` document only after the output codec, bitrate and fingerprint are verified, then sets `files.status = imported`, `files.track_id` and clears `error`.
 3. A failed import leaves `files.status = pending` with `error`, so the next import retries it.
 4. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
-5. Duplicate resolution moves or deletes the source file and sets status `skipped`.
-6. Unsupported files are counted on the scan; unreadable supported files are stored with status `error` for visibility.
+5. Duplicate resolution keeps the repository track and applies one decision to every extra copy: `kept` leaves the file in place, `moved` moves it to `duplicates/`, `trashed` moves it to `trash/`, `deleted` removes it. The file gets `resolution` and `resolved_at`; moved or deleted copies also get status `skipped`.
+6. A duplicate group is derived from `tracks` plus unresolved `files` with the same fingerprint. Missing source paths, `error` files and resolved files do not appear.
+7. Unsupported files are counted on the scan; unreadable supported files are stored with status `error` for visibility.

@@ -25,6 +25,7 @@ Status: agreed, ready to implement. Scope is defined by `AGENT.md`.
 | 17 | Operations | `bin/start.sh`, `bin/stop.sh`, `bin/maintenance.sh` (status, health, logs, shell, test, backup, restore, prune) | One entry point per routine task |
 | 18 | Scan sources | Source folders live under the mounted `/music` root; the scanner skips `repo`, `trash`, `duplicates` and `exports`. Other locations need an extra bind mount | Simple, explicit path handling inside the container |
 | 19 | File ownership | Containers run as `PUID:PGID`, defaulting to the invoking user's UID/GID; `bin/` scripts export them | Files written to the host music folder stay owned by the user, not root |
+| 20 | Duplicate resolution | The repository track is always the keeper. Extra copies can be kept, moved to `duplicates/`, moved to `trash/`, or deleted; each decision is recorded on the `files` document and applied once. Tracks are never removed | Protects the canonical repository and playlist references while still allowing space recovery |
 
 Deferred (not in initial scope): multi-disc numbering, online metadata enrichment, additional formats (`.m4a`, `.ogg`, `.wav`), remote access/authentication, parallel scanning, registry publishing, CI.
 
@@ -75,7 +76,7 @@ External binaries: `ffmpeg` and `fpcalc` (chromaprint). The app checks both at s
    - Move to `<repo>/<Artist>/<Artist> - <Title>.mp3`, resolving collisions.
    - Insert a `tracks` document and mark the `files` document `imported`.
    - Apply the chosen original policy: keep, move to trash, or delete.
-4. Duplicate review groups files by fingerprint. Per group the user chooses: keep the repository copy and trash/move/delete the duplicates, or move duplicates to a duplicates folder.
+4. Duplicate review groups files and tracks by fingerprint. The repository track is always kept; per group the user keeps all copies, moves the extras to `duplicates/`, moves them to `trash/`, or deletes them. The decision is recorded so the group is not shown again.
 5. Library and player read from `tracks`. The player streams via a range-capable endpoint.
 6. Playlists store track references only. Export writes `.m3u8` plus copies of the tracks.
 
@@ -146,9 +147,13 @@ Status: complete (2026-11-28). 47 tests pass locally and in the dev image, inclu
 - Tests: tags on output, path layout, collision names, dry-run changes nothing, duplicate detection, trash/delete behaviour, fingerprint mismatch safety.
 
 ### Phase 3 - Duplicate resolution
-- Group `files` and `tracks` by fingerprint; count wasted bytes.
-- Web group view with per-group decision: keep repository copy, move duplicates to a folder, or trash them.
-- Tests: grouping across MP3/FLAC of the same audio, decisions applied once, no track removed while referenced by a playlist.
+Status: complete (2026-11-28). 70 tests pass locally and in the dev image. An end-to-end MP3/FLAC pair was scanned, imported, listed on `/duplicates`, dry-run, and trashed through the web UI against the external MongoDB; the repository track remained and all test data was cleaned up.
+- Group `files` and `tracks` by fingerprint; ignore resolved files and missing source paths; count duplicate copies and wasted bytes.
+- Keep the repository track as the canonical copy. A group without a track keeps its first file until import.
+- Web group view with per-group decision: keep all copies, move duplicates to `duplicates/`, move them to `trash/`, or delete them.
+- Dry-run mode reports the planned copies and size without changing files or records.
+- Resolved files get `resolution`, `resolved_at` and, for removed copies, status `skipped`; a resolved group is not shown again.
+- Tests: grouping across MP3/FLAC of the same audio, all four actions, collision-safe destinations, dry-run changes nothing, decisions applied once, missing sources ignored, no track removed while referenced by a playlist.
 
 ### Phase 4 - Library, search, player
 - Library page with text search, artist/album/genre/year filters, pagination.

@@ -6,12 +6,13 @@ The collection is indexed in MongoDB, duplicates are detected by audio fingerpri
 
 ## Status
 
-Phase 2 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, duplicate detection and import into the repository, through the CLI and web UI. Next is duplicate resolution. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
+Phase 3 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, import, and duplicate review with keep, move, trash and delete decisions. Next is the library, search and player. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
 
 ## Features
 
 - Scan a folder and catalog title, artist, album, year, genre, duration and location.
 - Detect duplicate recordings across MP3 and FLAC using Chromaprint fingerprints.
+- Review duplicate groups and keep, move, trash or delete the extra copies without removing the repository track.
 - Convert FLAC and other lossless sources to MP3 192 kbps. Existing MP3 files are copied without re-encoding.
 - Clean tags, remove comments, and write `Artist - Title.mp3` under `<repo>/<Artist>/`.
 - Move originals to a trash folder by default, or delete them only after the repository copy is verified.
@@ -124,6 +125,19 @@ For each file:
 
 A failed import leaves the file `pending` with an `error` message so it can be retried. Import status and counts are printed by the CLI and shown on the results page.
 
+## Duplicates
+
+Open `http://127.0.0.1:8000/duplicates`. Files and repository tracks are grouped by fingerprint. Each group shows the copy that will be kept and every extra copy, with the total wasted size.
+
+A group with a repository track always keeps that track. A group without one keeps the first file until it is imported. For each group choose:
+
+- Keep all copies: record the decision and leave the files in place.
+- Move duplicates to folder: move them to `duplicates/`, preserving the source subfolder.
+- Move duplicates to trash: move them to `trash/`.
+- Delete duplicates permanently: remove them.
+
+Dry run shows the planned duplicates without changing anything. Resolved files are recorded with `resolution` and no longer appear; the repository track and any playlist references are untouched. Name collisions in the destination get ` (2)`, ` (3)`.
+
 ## Maintenance
 
 ```bash
@@ -143,6 +157,7 @@ bin/maintenance.sh prune
 - Originals are moved to `trash/` by default. Permanent deletion is an explicit choice.
 - A source file is removed only after the repository copy exists and its fingerprint matches.
 - Import supports a dry run.
+- Duplicate resolution supports a dry run, and the repository track is never removed.
 - Imported files are written as your host user, so the music folder stays manageable without root.
 - Playlist export copies files; the repository remains the source of truth.
 

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Duplicates - Music Catalog{% endblock %}
+{% block content %}
+<h1>Duplicate groups</h1>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+{% if groups %}
+<p>{{ groups|length }} group(s), {{ total_bytes|filesize }} in duplicate copies.</p>
+
+{% for group in groups %}
+<section class="group">
+  <h2>{{ group.artist }} - {{ group.title }}</h2>
+  <p class="hint">
+    {% if group.album %}{{ group.album }}{% endif %}
+    {% if group.year %} ({{ group.year }}){% endif %}
+    | {{ group.duplicates|length }} duplicate(s), {{ group.wasted_bytes|filesize }}
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Role</th>
+        <th>File</th>
+        <th>Format</th>
+        <th>Size</th>
+        <th>Bitrate</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Keep</td>
+        <td>{{ group.keeper.path }}</td>
+        <td>{{ group.keeper.format }}</td>
+        <td>{{ group.keeper.size|filesize }}</td>
+        <td>{% if group.keeper.bitrate %}{{ group.keeper.bitrate }} kbps{% endif %}</td>
+        <td>{{ "repository copy" if group.keeper.kind == "track" else group.keeper.status }}</td>
+      </tr>
+      {% for copy in group.duplicates %}
+      <tr>
+        <td>Duplicate</td>
+        <td>{{ copy.path }}</td>
+        <td>{{ copy.format }}</td>
+        <td>{{ copy.size|filesize }}</td>
+        <td>{% if copy.bitrate %}{{ copy.bitrate }} kbps{% endif %}</td>
+        <td>{{ copy.status }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <form method="post" action="/duplicates/resolve">
+    <input type="hidden" name="fingerprint" value="{{ group.fingerprint }}">
+    <div class="row">
+      <label>
+        Action
+        <select name="action">
+          <option value="keep">Keep all copies</option>
+          <option value="move" selected>Move duplicates to folder</option>
+          <option value="trash">Move duplicates to trash</option>
+          <option value="delete">Delete duplicates permanently</option>
+        </select>
+      </label>
+      <label><input type="checkbox" name="dry_run"> Dry run</label>
+      <button type="submit">Apply</button>
+    </div>
+  </form>
+</section>
+{% endfor %}
+{% else %}
+<p>No duplicate groups. <a href="/import">Import pending files</a> first.</p>
+{% endif %}
+{% endblock %}

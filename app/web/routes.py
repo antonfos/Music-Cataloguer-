@@ -14,6 +14,7 @@ from pymongo.errors import PyMongoError
 from app.checks import missing_binaries
 from app.config import Settings, get_settings
 from app.db import create_client, ensure_indexes, ping
+from app.dedupe import RESOLUTION_ACTIONS, find_duplicate_groups, resolve_group
 from app.library import ORIGINAL_POLICIES, import_files
 from app.scan import create_scan, scan_folder, validate_scan_root
 
@@ -21,6 +22,18 @@ log = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
+
+
+def _format_bytes(value: int | None) -> str:
+    size = float(value or 0)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if size < 1024 or unit == "TB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} TB"
+
+
+templates.env.filters["filesize"] = _format_bytes
 
 
 def _run_scan(settings: Settings, db, root: Path, scan_id: ObjectId) -> None:
@@ -210,6 +223,53 @@ def create_app(
             request,
             "import_results.html",
             {"results": results, "dry_run": dry_run},
+        )
+
+    @app.get("/duplicates")
+    def duplicates_page(request: Request):
+        groups = find_duplicate_groups(request.app.state.db)
+        return templates.TemplateResponse(
+            request,
+            "duplicates.html",
+            {
+                "groups": groups,
+                "total_bytes": sum(group.wasted_bytes for group in groups),
+                "error": None,
+            },
+        )
+
+    @app.post("/duplicates/resolve")
+    def resolve_duplicates(
+        request: Request,
+        fingerprint: str = Form(...),
+        action: str = Form(...),
+        dry_run: bool = Form(False),
+    ):
+        db = request.app.state.db
+        settings = request.app.state.settings
+
+        if action not in RESOLUTION_ACTIONS:
+            groups = find_duplicate_groups(db)
+            return templates.TemplateResponse(
+                request,
+                "duplicates.html",
+                {
+                    "groups": groups,
+                    "total_bytes": sum(group.wasted_bytes for group in groups),
+                    "error": "unknown duplicate action",
+                },
+                status_code=400,
+            )
+
+        try:
+            result = resolve_group(settings, db, fingerprint, action, dry_run)
+        except LookupError:
+            raise HTTPException(status_code=404)
+
+        return templates.TemplateResponse(
+            request,
+            "duplicate_results.html",
+            {"result": result},
         )
 
     return app

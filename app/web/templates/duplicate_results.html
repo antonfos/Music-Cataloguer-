@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Duplicate results - Music Catalog{% endblock %}
+{% block content %}
+<h1>Duplicate resolution{% if result.dry_run %} (dry run){% endif %}</h1>
+
+<dl>
+  <dt>Track</dt>
+  <dd>{{ result.artist }} - {{ result.title }}</dd>
+  <dt>Action</dt>
+  <dd>{{ result.action }}</dd>
+  <dt>Kept</dt>
+  <dd>{{ result.keeper.path }}</dd>
+  <dt>Duplicates</dt>
+  <dd>{{ result.duplicates|length }}</dd>
+  <dt>Size</dt>
+  <dd>{{ result.size_bytes|filesize }}</dd>
+</dl>
+
+{% if result.messages %}
+<h2>Messages</h2>
+<ul>
+  {% for message in result.messages %}
+  <li class="error">{{ message }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<table>
+  <thead>
+    <tr>
+      <th>File</th>
+      <th>Format</th>
+      <th>Size</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for copy in result.duplicates %}
+    <tr>
+      <td>{{ copy.path }}</td>
+      <td>{{ copy.format }}</td>
+      <td>{{ copy.size|filesize }}</td>
+      <td>{{ "planned" if result.dry_run else result.action }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<p><a href="/duplicates">Back to duplicate groups</a></p>
+{% endblock %}
