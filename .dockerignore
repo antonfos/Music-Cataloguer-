@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.*
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+music
+backups
+Docs
+bin
+tests
+AGENT.md

@@ -45,5 +45,6 @@ for _ in $(seq 1 30); do
 done
 
 echo "app did not become healthy in 30s" >&2
+docker compose -f "$COMPOSE_FILE" logs --tail=30 app >&2 || true
 echo "check: bin/maintenance.sh logs" >&2
 exit 1

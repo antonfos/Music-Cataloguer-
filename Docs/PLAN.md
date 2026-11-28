@@ -115,6 +115,7 @@ Backups use a local `mongodump` when installed, otherwise a one-off `mongo:8` co
 ## Phases
 
 ### Phase 0 - Scaffolding
+Status: complete (2026-11-28). 12 tests pass locally and in the dev image. Both `dev` and `prod` stacks reach healthy against an external MongoDB 8.0, and indexes are created on startup.
 - `pyproject.toml`, package skeleton, config, Mongo connection and index creation.
 - Multi-stage `Dockerfile`, `compose.dev.yml`, `compose.prod.yml`, `.env.example`, `.dockerignore`.
 - `bin/start.sh`, `bin/stop.sh`, `bin/maintenance.sh`; both compose files use an external Mongo.

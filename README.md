@@ -6,7 +6,7 @@ The collection is indexed in MongoDB, duplicates are detected by audio fingerpri
 
 ## Status
 
-Planning and scaffolding. The design is complete in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md). Application code, Docker assets and tests are implemented in the phases described there.
+Phase 0 complete: application skeleton, external MongoDB connection, health check, Docker dev/prod stacks and test harness. Feature work continues through the phases in [Docs/PLAN.md](Docs/PLAN.md); the data model is in [Docs/Schema.md](Docs/Schema.md).
 
 ## Planned features
 
@@ -32,9 +32,9 @@ app/                application package
 tests/              pytest suite
 bin/                start, stop and maintenance scripts
 Docs/               plan and database schema
-compose.dev.yml     development stack (created in Phase 0)
-compose.prod.yml    production stack (created in Phase 0)
-Dockerfile          multi-stage image (created in Phase 0)
+compose.dev.yml     development stack
+compose.prod.yml    production stack
+Dockerfile          multi-stage image
 .env.example        configuration template
 ```
 
@@ -55,16 +55,15 @@ Copy `.env.example` to `.env` and adjust:
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `MONGODB_URI` | `mongodb://host.docker.internal:27017` | External MongoDB connection string |
+| `DB_NAME` | `music_catalog` | Database name |
 | `MUSIC_ROOT` | `./music` | Host folder mounted at `/music` |
 | `APP_PORT` | `8000` | Host port for the web UI |
 
 The database name is `music_catalog`; tests use `music_catalog_test`.
 
-MongoDB is never started by Compose. On Linux, the app container reaches a database running on the Docker host through `host.docker.internal:host-gateway`. For a remote database, use its normal URI.
+MongoDB is never started by Compose. On Linux, the app container reaches a database running on the Docker host through `host.docker.internal:host-gateway`. For a remote database, use its normal URI. A database bound only to `127.0.0.1` on the host is not reachable from the container; bind it to an interface Docker can reach or point `MONGODB_URI` at a remote server.
 
 ## Running
-
-Once Phase 0 is complete:
 
 ```bash
 cp .env.example .env

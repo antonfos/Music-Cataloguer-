@@ -1,0 +1,24 @@
+services:
+  app:
+    build:
+      context: .
+      target: dev
+    image: music-catalog:dev
+    environment:
+      MONGODB_URI: ${MONGODB_URI:-mongodb://host.docker.internal:27017}
+      DB_NAME: ${DB_NAME:-music_catalog}
+      MUSIC_ROOT: /music
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      - ./app:/app/app
+      - ./tests:/app/tests
+      - ${MUSIC_ROOT:-./music}:/music
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
