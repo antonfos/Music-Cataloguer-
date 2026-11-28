@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Library - Music Catalog{% endblock %}
+{% block content %}
+<h1>Library</h1>
+
+{% if removed %}<p class="hint">Track removed from the catalog. The file was kept.</p>{% endif %}
+
+<form method="get" action="/library">
+  <div class="row">
+    <input name="q" value="{{ filters.q }}" placeholder="Search title, artist or album">
+    <button type="submit">Search</button>
+    <a href="/library">Clear</a>
+  </div>
+  <div class="row">
+    <label>
+      Artist
+      <select name="artist">
+        <option value="">All artists</option>
+        {% for value in options.artists %}
+        <option value="{{ value }}" {% if filters.artist == value %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Album
+      <select name="album">
+        <option value="">All albums</option>
+        {% for value in options.albums %}
+        <option value="{{ value }}" {% if filters.album == value %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Genre
+      <select name="genre">
+        <option value="">All genres</option>
+        {% for value in options.genres %}
+        <option value="{{ value }}" {% if filters.genre == value %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Year
+      <select name="year">
+        <option value="">All years</option>
+        {% for value in options.years %}
+        <option value="{{ value }}" {% if filters.year == value %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+</form>
+
+<p>{{ result.total }} track(s). Page {{ result.page }} of {{ result.pages }}.</p>
+
+{% if result.tracks %}
+<div class="row">
+  <button type="button" id="play-all">Play page</button>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th></th>
+      <th>Title</th>
+      <th>Artist</th>
+      <th>Album</th>
+      <th>Year</th>
+      <th>Genre</th>
+      <th>Length</th>
+      <th>Bitrate</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for track in result.tracks %}
+    <tr>
+      <td><button type="button" data-track-index="{{ loop.index0 }}">Play</button></td>
+      <td><a href="/tracks/{{ track._id }}">{{ track.title }}</a></td>
+      <td>{{ track.artist }}</td>
+      <td>{{ track.album or "" }}</td>
+      <td>{{ track.year or "" }}</td>
+      <td>{{ track.genre or "" }}</td>
+      <td>{{ track.duration|duration }}</td>
+      <td>{{ track.bitrate }} kbps</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<nav class="pagination">
+  {% if result.page > 1 %}
+  <a href="{{ request.url.include_query_params(page=result.page - 1) }}">Previous</a>
+  {% endif %}
+  <span>Page {{ result.page }} of {{ result.pages }}</span>
+  {% if result.page < result.pages %}
+  <a href="{{ request.url.include_query_params(page=result.page + 1) }}">Next</a>
+  {% endif %}
+</nav>
+
+<script type="application/json" id="track-queue">{{ queue|tojson }}</script>
+{% else %}
+<p>No tracks match.</p>
+{% endif %}
+{% endblock %}

@@ -6,7 +6,7 @@ The collection is indexed in MongoDB, duplicates are detected by audio fingerpri
 
 ## Status
 
-Phase 3 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, import, and duplicate review with keep, move, trash and delete decisions. Next is the library, search and player. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
+Phase 4 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, import, duplicate review, and a searchable library with a persistent browser player. Next are playlists and export. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
 
 ## Features
 
@@ -16,7 +16,9 @@ Phase 3 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, import, 
 - Convert FLAC and other lossless sources to MP3 192 kbps. Existing MP3 files are copied without re-encoding.
 - Clean tags, remove comments, and write `Artist - Title.mp3` under `<repo>/<Artist>/`.
 - Move originals to a trash folder by default, or delete them only after the repository copy is verified.
-- Browse, search and filter the library, and stream tracks in the browser.
+- Browse, search and filter the library by artist, album, genre and year.
+- Play tracks with a persistent player bar and queue, streamed with HTTP range support.
+- Open a track detail page and remove it from the catalog without deleting the file.
 - Create playlists and export them as `.m3u8` plus copied tracks.
 
 ## Stack
@@ -138,6 +140,16 @@ A group with a repository track always keeps that track. A group without one kee
 
 Dry run shows the planned duplicates without changing anything. Resolved files are recorded with `resolution` and no longer appear; the repository track and any playlist references are untouched. Name collisions in the destination get ` (2)`, ` (3)`.
 
+## Library and player
+
+Open `http://127.0.0.1:8000/library`, which is also the home page. Search matches title, artist and album, and the artist, album, genre and year filters can be combined with the search. Results are sorted by artist, album, track and title, 50 per page.
+
+Each row has a Play button that starts the page as the queue. The player bar stays at the bottom of every page, supports previous/next and the native audio controls, and stores the queue and position in browser storage so it can resume after navigation.
+
+The stream endpoint is `/tracks/<id>/stream`. It returns `206 Partial Content` with `Content-Range` for range requests, so seeking works without downloading the whole file.
+
+A track detail page shows the metadata and file path, plays the track, and can remove it from the catalog. Removal deletes only the `tracks` record; the repository file stays on disk. Removal is refused while a playlist references the track.
+
 ## Maintenance
 
 ```bash
@@ -158,6 +170,7 @@ bin/maintenance.sh prune
 - A source file is removed only after the repository copy exists and its fingerprint matches.
 - Import supports a dry run.
 - Duplicate resolution supports a dry run, and the repository track is never removed.
+- Removing a track from the catalog keeps the file on disk and is blocked while a playlist references it.
 - Imported files are written as your host user, so the music folder stays manageable without root.
 - Playlist export copies files; the repository remains the source of truth.
 

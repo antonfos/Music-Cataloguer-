@@ -26,6 +26,8 @@ Status: agreed, ready to implement. Scope is defined by `AGENT.md`.
 | 18 | Scan sources | Source folders live under the mounted `/music` root; the scanner skips `repo`, `trash`, `duplicates` and `exports`. Other locations need an extra bind mount | Simple, explicit path handling inside the container |
 | 19 | File ownership | Containers run as `PUID:PGID`, defaulting to the invoking user's UID/GID; `bin/` scripts export them | Files written to the host music folder stay owned by the user, not root |
 | 20 | Duplicate resolution | The repository track is always the keeper. Extra copies can be kept, moved to `duplicates/`, moved to `trash/`, or deleted; each decision is recorded on the `files` document and applied once. Tracks are never removed | Protects the canonical repository and playlist references while still allowing space recovery |
+| 21 | Library search | Case-insensitive substring match on title, artist and album, plus exact artist/album/genre/year filters and 50-per-page pagination | Simple, predictable search that works with both MongoDB and the test mock |
+| 22 | Player and streaming | Fixed player bar on every page, queue and position in `localStorage`, audio served by `/tracks/<id>/stream` with HTTP range responses | Keeps playback state across navigation without an SPA, and allows seeking |
 
 Deferred (not in initial scope): multi-disc numbering, online metadata enrichment, additional formats (`.m4a`, `.ogg`, `.wav`), remote access/authentication, parallel scanning, registry publishing, CI.
 
@@ -52,11 +54,13 @@ app/
   scan.py         walk folders, fingerprint, record pending files
   library.py      import pending files into repository
   dedupe.py       group files by fingerprint, apply user decisions
+  catalog.py      library search, filters, pagination, catalog removal
   playlists.py    playlist CRUD and export
   web/
     routes.py     HTML pages + JSON endpoints
+    streaming.py  HTTP range parsing and file chunks
     templates/
-    static/
+    static/       style.css, player.js
 tests/
 Docs/
   PLAN.md
@@ -77,7 +81,7 @@ External binaries: `ffmpeg` and `fpcalc` (chromaprint). The app checks both at s
    - Insert a `tracks` document and mark the `files` document `imported`.
    - Apply the chosen original policy: keep, move to trash, or delete.
 4. Duplicate review groups files and tracks by fingerprint. The repository track is always kept; per group the user keeps all copies, moves the extras to `duplicates/`, moves them to `trash/`, or deletes them. The decision is recorded so the group is not shown again.
-5. Library and player read from `tracks`. The player streams via a range-capable endpoint.
+5. Library and player read from `tracks`. Search and exact filters select a page of 50 tracks; the player streams each track through a range-capable endpoint and keeps its queue and position in browser storage.
 6. Playlists store track references only. Export writes `.m3u8` plus copies of the tracks.
 
 ## Deployment
@@ -156,10 +160,12 @@ Status: complete (2026-11-28). 70 tests pass locally and in the dev image. An en
 - Tests: grouping across MP3/FLAC of the same audio, all four actions, collision-safe destinations, dry-run changes nothing, decisions applied once, missing sources ignored, no track removed while referenced by a playlist.
 
 ### Phase 4 - Library, search, player
-- Library page with text search, artist/album/genre/year filters, pagination.
-- Track detail and delete-from-catalog (does not delete the file).
-- Streaming endpoint with HTTP range support; persistent player bar with queue.
-- Tests: search/filter results, range request returns 206, unknown track returns 404.
+Status: complete (2026-11-28). 104 tests pass locally and in the dev image. A real MP3 was scanned, imported, searched, opened, range-streamed and removed from the catalog through the running dev stack against the external MongoDB; the file remained on disk and all test data was cleaned up.
+- Library page with case-insensitive title/artist/album search, exact artist/album/genre/year filters, and 50-per-page pagination.
+- Track detail page with metadata, file path, playback and catalog removal; removal keeps the file and is blocked while a playlist references the track.
+- `/tracks/<id>/stream` returns `200` for a full file and `206` with `Content-Range` for range requests; invalid ranges return `416` and unknown or missing tracks return `404`.
+- Fixed player bar on every page with previous/next, native audio controls, a queue from the current result page, and queue/position persisted in `localStorage`.
+- Tests: search and filters, pagination and clamping, catalog removal, playlist guard, range parsing, full and partial streams, unknown tracks, real MP3 range streaming.
 
 ### Phase 5 - Playlists and export
 - Create, rename, delete playlists; add/remove tracks; reorder.

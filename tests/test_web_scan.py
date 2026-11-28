@@ -15,11 +15,11 @@ def fake_read_tags(path):
     )
 
 
-def test_root_redirects_to_scan(client):
+def test_root_redirects_to_library(client):
     response = client.get("/", follow_redirects=False)
 
     assert response.status_code == 303
-    assert response.headers["location"] == "/scan"
+    assert response.headers["location"] == "/library"
 
 
 def test_scan_page_shows_form(client):

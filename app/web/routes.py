@@ -6,17 +6,25 @@ from threading import Thread
 from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pymongo.errors import PyMongoError
 
+from app.catalog import (
+    TrackInPlaylistError,
+    delete_track,
+    filter_options,
+    get_track,
+    search_tracks,
+)
 from app.checks import missing_binaries
 from app.config import Settings, get_settings
 from app.db import create_client, ensure_indexes, ping
 from app.dedupe import RESOLUTION_ACTIONS, find_duplicate_groups, resolve_group
 from app.library import ORIGINAL_POLICIES, import_files
 from app.scan import create_scan, scan_folder, validate_scan_root
+from app.web.streaming import file_chunks, parse_range
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +41,46 @@ def _format_bytes(value: int | None) -> str:
     return f"{size:.1f} TB"
 
 
+def _format_duration(value: float | None) -> str:
+    seconds = int(value or 0)
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
 templates.env.filters["filesize"] = _format_bytes
+templates.env.filters["duration"] = _format_duration
+
+
+def _object_id(value: str) -> ObjectId:
+    try:
+        return ObjectId(value)
+    except (InvalidId, TypeError):
+        raise HTTPException(status_code=404)
+
+
+def _queue(tracks: list[dict]) -> list[dict]:
+    return [
+        {
+            "id": str(track["_id"]),
+            "title": track.get("title") or "Unknown Title",
+            "artist": track.get("artist") or "Unknown Artist",
+            "url": f"/tracks/{track['_id']}/stream",
+        }
+        for track in tracks
+    ]
+
+
+def _track_page(request: Request, track: dict, error: str | None = None, status_code: int = 200):
+    return templates.TemplateResponse(
+        request,
+        "track.html",
+        {
+            "track": track,
+            "exists": Path(track["path"]).is_file(),
+            "queue": _queue([track]),
+            "error": error,
+        },
+        status_code=status_code,
+    )
 
 
 def _run_scan(settings: Settings, db, root: Path, scan_id: ObjectId) -> None:
@@ -99,7 +146,7 @@ def create_app(
 
     @app.get("/")
     def index():
-        return RedirectResponse("/scan", status_code=303)
+        return RedirectResponse("/library", status_code=303)
 
     @app.get("/health")
     def health(request: Request):
@@ -270,6 +317,107 @@ def create_app(
             request,
             "duplicate_results.html",
             {"result": result},
+        )
+
+    @app.get("/library")
+    def library_page(
+        request: Request,
+        q: str = "",
+        artist: str = "",
+        album: str = "",
+        genre: str = "",
+        year: int | None = None,
+        page: int = 1,
+    ):
+        db = request.app.state.db
+        result = search_tracks(
+            db,
+            q=q,
+            artist=artist,
+            album=album,
+            genre=genre,
+            year=year,
+            page=page,
+        )
+        return templates.TemplateResponse(
+            request,
+            "library.html",
+            {
+                "result": result,
+                "options": filter_options(db),
+                "filters": {
+                    "q": q,
+                    "artist": artist,
+                    "album": album,
+                    "genre": genre,
+                    "year": year,
+                },
+                "queue": _queue(result.tracks),
+                "removed": request.query_params.get("removed") == "1",
+            },
+        )
+
+    @app.get("/tracks/{track_id}")
+    def track_detail(request: Request, track_id: str):
+        track = get_track(request.app.state.db, _object_id(track_id))
+        if track is None:
+            raise HTTPException(status_code=404)
+        return _track_page(request, track)
+
+    @app.post("/tracks/{track_id}/delete")
+    def remove_track(request: Request, track_id: str):
+        db = request.app.state.db
+        oid = _object_id(track_id)
+        try:
+            delete_track(db, oid)
+        except LookupError:
+            raise HTTPException(status_code=404)
+        except TrackInPlaylistError as exc:
+            track = get_track(db, oid)
+            return _track_page(
+                request,
+                track,
+                error=f"Track is used by playlist(s): {', '.join(exc.playlists)}",
+                status_code=409,
+            )
+        return RedirectResponse("/library?removed=1", status_code=303)
+
+    @app.get("/tracks/{track_id}/stream")
+    def stream_track(request: Request, track_id: str):
+        track = get_track(request.app.state.db, _object_id(track_id))
+        if track is None:
+            raise HTTPException(status_code=404)
+
+        path = Path(track["path"])
+        if not path.is_file():
+            raise HTTPException(status_code=404)
+
+        size = path.stat().st_size
+        try:
+            byte_range = parse_range(request.headers.get("range"), size)
+        except ValueError:
+            return Response(
+                status_code=416,
+                headers={"Accept-Ranges": "bytes", "Content-Range": f"bytes */{size}"},
+            )
+
+        if byte_range is None:
+            return StreamingResponse(
+                file_chunks(path, 0, size - 1),
+                media_type="audio/mpeg",
+                headers={"Accept-Ranges": "bytes", "Content-Length": str(size)},
+            )
+
+        start, end = byte_range
+        return StreamingResponse(
+            file_chunks(path, start, end),
+            status_code=206,
+            media_type="audio/mpeg",
+            headers={
+                "Accept-Ranges": "bytes",
+                "Content-Range": f"bytes {start}-{end}/{size}",
+                "Content-Length": str(end - start + 1),
+            },
         )
 
     return app

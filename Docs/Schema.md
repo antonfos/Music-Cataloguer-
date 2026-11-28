@@ -138,7 +138,7 @@ Example:
 - `files.scan_id` -> `scans._id`
 - `playlists.track_ids[]` -> `tracks._id`
 
-Deleting a track is blocked while any playlist references it; the API returns the playlists that do.
+Deleting a track is blocked while any playlist references it; the API returns the playlists that do. A successful catalog removal deletes the `tracks` document, clears `files.track_id` and `files.duplicate_of` references, and leaves the audio file on disk.
 
 ## Lifecycle
 
@@ -149,3 +149,4 @@ Deleting a track is blocked while any playlist references it; the API returns th
 5. Duplicate resolution keeps the repository track and applies one decision to every extra copy: `kept` leaves the file in place, `moved` moves it to `duplicates/`, `trashed` moves it to `trash/`, `deleted` removes it. The file gets `resolution` and `resolved_at`; moved or deleted copies also get status `skipped`.
 6. A duplicate group is derived from `tracks` plus unresolved `files` with the same fingerprint. Missing source paths, `error` files and resolved files do not appear.
 7. Unsupported files are counted on the scan; unreadable supported files are stored with status `error` for visibility.
+8. Removing a track from the catalog deletes the `tracks` document, clears file references, and keeps the repository file. The removal is refused if any playlist references the track.

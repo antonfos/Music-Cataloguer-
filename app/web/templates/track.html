@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ track.title }} - Music Catalog{% endblock %}
+{% block content %}
+<h1>{{ track.title }}</h1>
+<p>
+  {{ track.artist }}
+  {% if track.album %}| {{ track.album }}{% endif %}
+  {% if track.year %}({{ track.year }}){% endif %}
+</p>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if not exists %}<p class="error">The audio file is missing from the repository.</p>{% endif %}
+
+<dl>
+  <dt>Artist</dt>
+  <dd>{{ track.artist }}</dd>
+  <dt>Album</dt>
+  <dd>{{ track.album or "" }}</dd>
+  <dt>Year</dt>
+  <dd>{{ track.year or "" }}</dd>
+  <dt>Genre</dt>
+  <dd>{{ track.genre or "" }}</dd>
+  <dt>Track</dt>
+  <dd>{{ track.track or "" }}</dd>
+  <dt>Length</dt>
+  <dd>{{ track.duration|duration }}</dd>
+  <dt>Bitrate</dt>
+  <dd>{{ track.bitrate }} kbps</dd>
+  <dt>File</dt>
+  <dd>{{ track.path }}</dd>
+  <dt>Size</dt>
+  <dd>{{ track.size|filesize }}</dd>
+</dl>
+
+{% if exists %}
+<div class="row">
+  <button type="button" data-track-index="0">Play</button>
+</div>
+<script type="application/json" id="track-queue">{{ queue|tojson }}</script>
+{% endif %}
+
+<form method="post" action="/tracks/{{ track._id }}/delete" onsubmit="return confirm('Remove this track from the catalog? The file will be kept.');">
+  <button type="submit">Remove from catalog</button>
+</form>
+
+<p><a href="/library">Back to library</a></p>
+{% endblock %}

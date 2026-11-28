@@ -9,11 +9,24 @@
 </head>
 <body>
   <header>
-    <strong><a href="/scan">Music Catalog</a></strong>
-    <nav><a href="/scan">Scan</a> <a href="/import">Import</a> <a href="/duplicates">Duplicates</a></nav>
+    <strong><a href="/library">Music Catalog</a></strong>
+    <nav><a href="/library">Library</a> <a href="/scan">Scan</a> <a href="/import">Import</a> <a href="/duplicates">Duplicates</a></nav>
   </header>
   <main>
     {% block content %}{% endblock %}
   </main>
+  <div id="player" class="player" hidden>
+    <div class="player-info">
+      <strong id="player-title"></strong>
+      <span id="player-artist"></span>
+    </div>
+    <div class="player-controls">
+      <button type="button" id="player-prev">Prev</button>
+      <audio id="player-audio" controls preload="metadata"></audio>
+      <button type="button" id="player-next">Next</button>
+      <span id="player-position" class="hint"></span>
+    </div>
+  </div>
+  <script src="{{ url_for('static', path='player.js') }}"></script>
 </body>
 </html>
