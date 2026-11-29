@@ -31,6 +31,7 @@ Status: agreed, ready to implement. Scope is defined by `AGENT.md`.
 | 23 | Playlist model | Playlists store an ordered `track_ids` array and a unique name; deleting a playlist never touches the library | Order is explicit and simple, and playlist operations stay independent of track data |
 | 24 | Playlist export | Export folders must resolve under `/music/exports`; the `.m3u8` uses relative filenames and copies are collision-safe; missing files and removed tracks are reported and omitted | Produces a portable folder without leaking writes outside the music root |
 | 25 | Styling | Tailwind CSS v4 compiled with the pinned CLI in `node:22-alpine`; the generated `app.css` is committed because dev bind-mounts `./app` | Works with the host's older Node and keeps the runtime image free of Node |
+| 26 | Import progress | An import runs as a tracked `imports` job in a background thread. The progress page shows `processed / total`, a progress bar and refreshes every 2 seconds until it redirects to the results | Importing and transcoding can be slow; the user needs visible progress without an SPA or websocket |
 
 Deferred (not in initial scope): multi-disc numbering, online metadata enrichment, additional formats (`.m4a`, `.ogg`, `.wav`), remote access/authentication, parallel scanning, registry publishing, CI.
 
@@ -174,7 +175,7 @@ Status: complete (2026-11-28). 104 tests pass locally and in the dev image. A re
 - Tests: search and filters, pagination and clamping, catalog removal, playlist guard, range parsing, full and partial streams, unknown tracks, real MP3 range streaming.
 
 ### Phase 5 - Playlists and export
-Status: complete (2026-11-29). 164 tests pass locally and in the dev image. Two real MP3s were scanned and imported through the dev stack against the external MongoDB; a playlist was created, tracks added, reordered and renamed, then exported. The `.m3u8` listed the reordered tracks with relative filenames, the copies were host-owned, a deleted source file was reported as missing and omitted, and the playlist was deleted. All test data was cleaned up.
+Status: complete (2026-11-29). 170 tests pass locally and in the dev image. Two real MP3s were scanned and imported through the dev stack against the external MongoDB; a playlist was created, tracks added, reordered and renamed, then exported. The `.m3u8` listed the reordered tracks with relative filenames, the copies were host-owned, a deleted source file was reported as missing and omitted, and the playlist was deleted. All test data was cleaned up.
 - Playlist list, create, detail, rename and delete; unique names enforced by a unique index.
 - Add and remove tracks, move them up and down, and list tracks that were removed from the catalog.
 - Export to a folder under `/music/exports`, with collision-safe copies, an ordered `.m3u8` using relative filenames, and reporting for missing files and removed tracks.
@@ -189,6 +190,13 @@ Status: complete (2026-11-29). A real MP3 in `/tmp/outside-scan`, outside `/musi
 - Inside Docker, host folders must be bind-mounted; the scan page and README explain this.
 - The scan page has a server-side folder browser. It lists directories the app can see, hides the configured output folders, and fills the selected path into the editable input.
 - Both stacks mount the host music library at the same path (`MUSIC_LIBRARY`, default `$HOME/Music`). The scan page defaults there and the picker has a Music library shortcut; the mount is read-write so trash and delete keep working. A headless Chrome run opened the picker, listed `/home/antonf/Music`, navigated into a subfolder and filled the selected path into the scan field.
+
+### Import progress
+Status: complete (2026-11-29). 170 tests pass locally and in the dev image.
+- Submitting the import form creates an `imports` job and redirects to `/import/<id>` instead of blocking on the request.
+- The progress page shows `processed / total`, a progress bar, and an error if the job fails; it refreshes every 2 seconds while running and redirects to the results when complete.
+- `import_files` accepts an `on_progress` callback, which the job uses to record each result as soon as it finishes.
+- Tests: callback ordering, job creation and redirect, progress counts and refresh markup, completion redirect, error display, unknown job.
 
 ### Phase 6 - Hardening and documentation
 - End-to-end test: scan fixtures, import, dedupe, playlist export.

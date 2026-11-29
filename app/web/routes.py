@@ -1,5 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import Thread
 
@@ -134,6 +135,69 @@ def _run_scan(settings: Settings, db, root: Path, scan_id: ObjectId) -> None:
         scan_folder(settings, db, root, scan_id=scan_id)
     except Exception:
         log.exception("scan failed for %s", root)
+
+
+def _result_document(result) -> dict:
+    return {
+        "file_id": result.file_id,
+        "filename": result.filename,
+        "status": result.status,
+        "path": result.path,
+        "message": result.message,
+    }
+
+
+def _run_import(
+    settings: Settings,
+    db,
+    import_id: ObjectId,
+    file_ids: list[ObjectId],
+    original_policy: str,
+    dry_run: bool,
+) -> None:
+    def record(result) -> None:
+        db.imports.update_one(
+            {"_id": import_id},
+            {
+                "$inc": {"processed": 1},
+                "$push": {"results": _result_document(result)},
+            },
+        )
+
+    try:
+        import_files(
+            settings,
+            db,
+            file_ids=file_ids,
+            original_policy=original_policy,
+            dry_run=dry_run,
+            on_progress=record,
+        )
+    except Exception as exc:
+        log.exception("import %s failed", import_id)
+        db.imports.update_one(
+            {"_id": import_id},
+            {
+                "$set": {
+                    "status": "error",
+                    "error": str(exc),
+                    "finished_at": datetime.now(UTC),
+                }
+            },
+        )
+        return
+
+    db.imports.update_one(
+        {"_id": import_id},
+        {"$set": {"status": "complete", "finished_at": datetime.now(UTC)}},
+    )
+
+
+def _import_job(db, import_id: str) -> dict:
+    job = db.imports.find_one({"_id": _object_id(import_id)})
+    if job is None:
+        raise HTTPException(status_code=404)
+    return job
 
 
 def _recent_scans(db):
@@ -354,17 +418,54 @@ def create_app(
                 status_code=400,
             )
 
-        results = import_files(
-            settings,
-            db,
-            file_ids=ids,
-            original_policy=original_policy,
-            dry_run=dry_run,
+        job_id = db.imports.insert_one(
+            {
+                "status": "running",
+                "file_ids": ids,
+                "original_policy": original_policy,
+                "dry_run": dry_run,
+                "total": db.files.count_documents(
+                    {"_id": {"$in": ids}, "status": "pending"}
+                ),
+                "processed": 0,
+                "results": [],
+                "error": None,
+                "started_at": datetime.now(UTC),
+                "finished_at": None,
+            }
+        ).inserted_id
+
+        Thread(
+            target=_run_import,
+            args=(settings, db, job_id, ids, original_policy, dry_run),
+            daemon=True,
+        ).start()
+        return RedirectResponse(f"/import/{job_id}", status_code=303)
+
+    @app.get("/import/{import_id}")
+    def import_progress(request: Request, import_id: str):
+        job = _import_job(request.app.state.db, import_id)
+        if job["status"] == "complete":
+            return RedirectResponse(f"/import/{import_id}/results", status_code=303)
+
+        percent = round(job["processed"] / job["total"] * 100) if job["total"] else 0
+        return templates.TemplateResponse(
+            request,
+            "import_progress.html",
+            {"job": job, "percent": percent},
         )
+
+    @app.get("/import/{import_id}/results")
+    def import_results(request: Request, import_id: str):
+        job = _import_job(request.app.state.db, import_id)
         return templates.TemplateResponse(
             request,
             "import_results.html",
-            {"results": results, "dry_run": dry_run},
+            {
+                "job": job,
+                "results": job["results"],
+                "dry_run": job["dry_run"],
+            },
         )
 
     @app.get("/duplicates")

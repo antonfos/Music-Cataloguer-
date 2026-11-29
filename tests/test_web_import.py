@@ -1,9 +1,24 @@
 from dataclasses import asdict
 from datetime import UTC, datetime
 
+import pytest
 from bson import ObjectId
 
 from app.tags import TrackTags
+
+
+class ImmediateThread:
+    def __init__(self, target, args, daemon):
+        self.target = target
+        self.args = args
+
+    def start(self):
+        self.target(*self.args)
+
+
+@pytest.fixture
+def immediate_thread(monkeypatch):
+    monkeypatch.setattr("app.web.routes.Thread", ImmediateThread)
 
 
 def add_pending(settings, db, name="song.mp3"):
@@ -69,7 +84,9 @@ def test_import_rejects_unknown_policy(client, settings, db):
     assert "unknown original policy" in response.text
 
 
-def test_dry_run_import_shows_planned_destination(client, settings, db):
+def test_dry_run_import_shows_planned_destination(
+    client, settings, db, immediate_thread
+):
     file_id = add_pending(settings, db)
 
     response = client.post(
@@ -86,3 +103,82 @@ def test_dry_run_import_shows_planned_destination(client, settings, db):
     assert "Artist - Song.mp3" in response.text
     assert not settings.repo_dir.exists()
     assert db.files.find_one({"_id": file_id})["status"] == "pending"
+
+
+def test_import_starts_a_job_and_redirects_to_progress(
+    client, settings, db, immediate_thread
+):
+    file_id = add_pending(settings, db)
+
+    response = client.post(
+        "/import",
+        data={
+            "file_ids": str(file_id),
+            "original_policy": "trash",
+            "dry_run": "on",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    location = response.headers["location"]
+    assert location.startswith("/import/")
+    job = db.imports.find_one({"_id": ObjectId(location.rsplit("/", 1)[-1])})
+    assert job["status"] == "complete"
+    assert job["processed"] == 1
+    assert job["total"] == 1
+    assert job["results"][0]["status"] == "planned"
+
+
+def add_job(db, status="running", total=4, processed=1, error=None):
+    return db.imports.insert_one(
+        {
+            "status": status,
+            "file_ids": [],
+            "original_policy": "trash",
+            "dry_run": False,
+            "total": total,
+            "processed": processed,
+            "results": [],
+            "error": error,
+            "started_at": datetime.now(UTC),
+            "finished_at": None,
+        }
+    ).inserted_id
+
+
+def test_import_progress_page_shows_counts_and_refresh(client, db):
+    job_id = add_job(db)
+
+    response = client.get(f"/import/{job_id}")
+
+    assert response.status_code == 200
+    assert "1 of 4 files processed" in response.text
+    assert 'role="progressbar"' in response.text
+    assert 'http-equiv="refresh"' in response.text
+    assert "25%" in response.text
+
+
+def test_import_progress_redirects_to_results_when_complete(client, db):
+    job_id = add_job(db, status="complete", processed=4)
+
+    response = client.get(f"/import/{job_id}", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/import/{job_id}/results"
+
+
+def test_import_progress_shows_a_job_error_without_refresh(client, db):
+    job_id = add_job(db, status="error", processed=2, error="transcode failed")
+
+    response = client.get(f"/import/{job_id}")
+
+    assert response.status_code == 200
+    assert "transcode failed" in response.text
+    assert 'http-equiv="refresh"' not in response.text
+
+
+def test_import_unknown_job_returns_404(client):
+    response = client.get(f"/import/{ObjectId()}/results")
+
+    assert response.status_code == 404

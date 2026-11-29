@@ -105,6 +105,24 @@ Progress record for one scan run.
 
 Index: `{ started_at: -1 }`
 
+## Collection: `imports`
+
+Progress record for one import run. It exists so the browser can show per-file progress while the import continues in a background thread.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `_id` | ObjectId | |
+| `status` | string | `running`, `complete`, `error` |
+| `file_ids` | array of ObjectId | Selected `files._id` values |
+| `original_policy` | string | `keep`, `trash`, `delete` |
+| `dry_run` | bool | No files or documents are changed when true |
+| `total` | int | Selected files still `pending` when the job started |
+| `processed` | int | Results recorded so far |
+| `results` | array of objects | Per-file `file_id`, `filename`, `status`, `path`, `message` |
+| `started_at` | datetime | |
+| `finished_at` | datetime or null | |
+| `error` | string or null | Reason the job failed as a whole |
+
 ## Collection: `playlists`
 
 Playlist metadata and ordered track references. No audio is stored here.
@@ -136,6 +154,7 @@ Example:
 - `files.track_id` -> `tracks._id` (set on import)
 - `files.duplicate_of` -> `tracks._id` (set when the fingerprint already exists)
 - `files.scan_id` -> `scans._id`
+- `imports.file_ids[]` -> `files._id`
 - `playlists.track_ids[]` -> `tracks._id`
 
 Deleting a track is blocked while any playlist references it; the API returns the playlists that do. A successful catalog removal deletes the `tracks` document, clears `files.track_id` and `files.duplicate_of` references, and leaves the audio file on disk.
@@ -145,7 +164,7 @@ Playlist export is a filesystem operation, not a collection. It resolves the tar
 ## Lifecycle
 
 1. Scan creates a `scans` document and `files` documents with status `pending`.
-2. Import creates a `tracks` document only after the output codec, bitrate and fingerprint are verified, then sets `files.status = imported`, `files.track_id` and clears `error`.
+2. Import creates an `imports` job, then creates a `tracks` document only after the output codec, bitrate and fingerprint are verified, and sets `files.status = imported`, `files.track_id` and clears `error`. The job records each result so the progress page can show `processed / total`.
 3. A failed import leaves `files.status = pending` with `error`, so the next import retries it.
 4. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
 5. Duplicate resolution keeps the repository track and applies one decision to every extra copy: `kept` leaves the file in place, `moved` moves it to `duplicates/`, `trashed` moves it to `trash/`, `deleted` removes it. The file gets `resolution` and `resolved_at`; moved or deleted copies also get status `skipped`.

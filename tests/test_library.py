@@ -179,3 +179,21 @@ def test_fingerprint_mismatch_keeps_original(settings, db, fake_binaries, monkey
 def test_unknown_policy_is_rejected(settings, db):
     with pytest.raises(ValueError, match="unknown original policy"):
         import_files(settings, db, original_policy="bogus")
+
+
+def test_import_reports_progress_for_each_file(settings, db):
+    first = add_file(settings, db, name="one.flac")
+    second = add_file(settings, db, name="two.flac")
+    seen = []
+
+    results = import_files(
+        settings,
+        db,
+        [first, second],
+        dry_run=True,
+        on_progress=seen.append,
+    )
+
+    assert [result.status for result in results] == ["planned", "planned"]
+    assert [result.file_id for result in seen] == [result.file_id for result in results]
+    assert [result.filename for result in seen] == ["one.flac", "two.flac"]

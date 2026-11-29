@@ -1,5 +1,6 @@
 import logging
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -57,6 +58,7 @@ def import_files(
     original_policy: str = "trash",
     dry_run: bool = False,
     limit: int | None = None,
+    on_progress: Callable[[ImportResult], None] | None = None,
 ) -> list[ImportResult]:
     if original_policy not in ORIGINAL_POLICIES:
         raise ValueError(f"unknown original policy: {original_policy}")
@@ -69,9 +71,13 @@ def import_files(
     if limit is not None:
         cursor = cursor.limit(limit)
 
-    return [
-        import_file(settings, db, document, original_policy, dry_run) for document in cursor
-    ]
+    results = []
+    for document in cursor:
+        result = import_file(settings, db, document, original_policy, dry_run)
+        results.append(result)
+        if on_progress is not None:
+            on_progress(result)
+    return results
 
 
 def import_file(

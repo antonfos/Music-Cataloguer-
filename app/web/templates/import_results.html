@@ -1,26 +1,38 @@
 {% extends "base.html" %}
 {% block title %}Import results - Music Catalog{% endblock %}
 {% block content %}
-<h1>Import results{% if dry_run %} (dry run){% endif %}</h1>
+<div class="mb-6">
+  <a href="/import" class="text-sm">Back to pending files</a>
+  <h1 class="mt-2 text-2xl font-semibold tracking-tight text-white">Import results{% if dry_run %} (dry run){% endif %}</h1>
+  <p class="mt-1 text-sm text-slate-400">{{ results|length }} file(s) processed.</p>
+</div>
 
-<table>
-  <thead>
-    <tr>
-      <th>File</th>
-      <th>Status</th>
-      <th>Destination or message</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for result in results %}
-    <tr>
-      <td>{{ result.filename }}</td>
-      <td class="status-{{ result.status }}">{{ result.status }}</td>
-      <td>{{ result.path or result.message or "" }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
+{% if job.get("error") %}<p class="error mb-4">{{ job.error }}</p>{% endif %}
 
-<p><a href="/import">Back to pending files</a></p>
+{% if results %}
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>File</th>
+          <th>Status</th>
+          <th>Destination or message</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for result in results %}
+        <tr>
+          <td class="break-all font-mono text-xs text-slate-400">{{ result.filename }}</td>
+          <td><span class="status-{{ result.status }}">{{ result.status }}</span></td>
+          <td class="break-all">{{ result.path or result.message or "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card px-6 py-10 text-center text-sm text-slate-400">No files were processed.</div>
+{% endif %}
 {% endblock %}

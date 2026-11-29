@@ -141,6 +141,8 @@ docker compose -f compose.dev.yml exec app python -m app import --originals keep
 
 Selected paths restrict the run to matching catalog entries. Without paths, every pending file is imported.
 
+The web import runs in the background. After you submit, the progress page shows how many files have been processed, a progress bar, and refreshes itself until the results are ready. Large FLAC files can take a while to transcode.
+
 For each file:
 
 - A fingerprint already present in `tracks` marks the file `duplicate` and skips it.

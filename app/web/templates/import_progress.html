@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Importing - Music Catalog{% endblock %}
+{% block head %}{% if job.status == "running" %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-2xl">
+  <div class="mb-6">
+    <h1 class="text-2xl font-semibold tracking-tight text-white">Importing files{% if job.dry_run %} (dry run){% endif %}</h1>
+    <p class="mt-1 text-sm text-slate-400">Normalising tags and copying tracks into the repository.</p>
+  </div>
+
+  {% if job.get("error") %}<p class="error mb-4">{{ job.error }}</p>{% endif %}
+
+  <section class="card p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm text-slate-200">{{ job.processed }} of {{ job.total }} files processed</p>
+      {% if job.status == "running" %}
+      <span class="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-indigo-300">
+        <span class="h-2 w-2 animate-pulse rounded-full bg-indigo-400"></span>
+        Running
+      </span>
+      {% else %}
+      <span class="status-{{ job.status }}">{{ job.status }}</span>
+      {% endif %}
+    </div>
+
+    <div id="import-progress" class="mt-3 h-2 overflow-hidden rounded-full bg-slate-800" role="progressbar" aria-valuemin="0" aria-valuemax="{{ job.total }}" aria-valuenow="{{ job.processed }}">
+      <div class="h-full rounded-full bg-indigo-500" style="width: {{ percent }}%"></div>
+    </div>
+
+    <p class="mt-4 font-mono text-xs text-slate-500">{{ percent }}%</p>
+
+    {% if job.status == "running" %}
+    <p class="hint mt-2">This page refreshes automatically. Large files and FLAC transcoding can take a while, so keep it open.</p>
+    {% else %}
+    <p class="mt-4"><a href="/import/{{ job._id }}/results" class="text-sm">View results</a></p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
