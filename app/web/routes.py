@@ -522,18 +522,31 @@ def create_app(
         artist: str = "",
         album: str = "",
         genre: str = "",
-        year: int | None = None,
-        page: int = 1,
+        year: str = "",
+        page: str = "1",
     ):
         db = request.app.state.db
+        error = None
+        year_value = None
+        if year.strip():
+            try:
+                year_value = int(year)
+            except ValueError:
+                error = "Year must be a whole number."
+
+        try:
+            page_value = max(1, int(page))
+        except ValueError:
+            page_value = 1
+
         result = search_tracks(
             db,
             q=q,
             artist=artist,
             album=album,
             genre=genre,
-            year=year,
-            page=page,
+            year=year_value,
+            page=page_value,
         )
         return templates.TemplateResponse(
             request,
@@ -546,10 +559,11 @@ def create_app(
                     "artist": artist,
                     "album": album,
                     "genre": genre,
-                    "year": year,
+                    "year": year_value if year_value is not None else "",
                 },
                 "queue": _queue(result.tracks),
                 "removed": request.query_params.get("removed") == "1",
+                "error": error,
             },
         )
 

@@ -10,6 +10,7 @@
 </div>
 
 {% if removed %}<p class="notice mb-4">Track removed from the catalog. The file was kept.</p>{% endif %}
+{% if error %}<p class="error mb-4">{{ error }}</p>{% endif %}
 
 <form method="get" action="/library" class="card mb-6 p-4">
   <div class="flex flex-wrap gap-2">
@@ -20,7 +21,7 @@
   <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     <label class="label">
       Artist
-      <select name="artist" class="field">
+      <select name="artist" class="field" onchange="this.form.submit()">
         <option value="">All artists</option>
         {% for value in options.artists %}
         <option value="{{ value }}" {% if filters.artist == value %}selected{% endif %}>{{ value }}</option>
@@ -29,7 +30,7 @@
     </label>
     <label class="label">
       Album
-      <select name="album" class="field">
+      <select name="album" class="field" onchange="this.form.submit()">
         <option value="">All albums</option>
         {% for value in options.albums %}
         <option value="{{ value }}" {% if filters.album == value %}selected{% endif %}>{{ value }}</option>
@@ -38,7 +39,7 @@
     </label>
     <label class="label">
       Genre
-      <select name="genre" class="field">
+      <select name="genre" class="field" onchange="this.form.submit()">
         <option value="">All genres</option>
         {% for value in options.genres %}
         <option value="{{ value }}" {% if filters.genre == value %}selected{% endif %}>{{ value }}</option>
@@ -47,7 +48,7 @@
     </label>
     <label class="label">
       Year
-      <select name="year" class="field">
+      <select name="year" class="field" onchange="this.form.submit()">
         <option value="">All years</option>
         {% for value in options.years %}
         <option value="{{ value }}" {% if filters.year == value %}selected{% endif %}>{{ value }}</option>

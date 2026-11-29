@@ -168,7 +168,7 @@ Dry run shows the planned duplicates without changing anything. Resolved files a
 
 ## Library and player
 
-Open `http://127.0.0.1:8000/library`, which is also the home page. Search matches title, artist and album, and the artist, album, genre and year filters can be combined with the search. Results are sorted by artist, album, track and title, 50 per page.
+Open `http://127.0.0.1:8000/library`, which is also the home page. Search matches title, artist and album, and the artist, album, genre and year filters can be combined with the search. Choosing any filter applies it immediately. Results are sorted by artist, album, track and title, 50 per page.
 
 Each row has a Play button that starts the page as the queue. The player bar stays at the bottom of every page, supports previous/next and the native audio controls, and stores the queue and position in browser storage so it can resume after navigation.
 

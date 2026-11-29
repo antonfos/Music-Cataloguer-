@@ -69,6 +69,115 @@ def test_library_searches_and_filters(client, settings, db):
     assert "No tracks match" in empty.text
 
 
+def test_library_accepts_empty_filter_values(client, settings, db):
+    add_track(settings, db, "Blue in Green", "Miles Davis", "Kind of Blue", "Jazz", 1959)
+
+    response = client.get(
+        "/library",
+        params={
+            "q": "",
+            "artist": "",
+            "album": "",
+            "genre": "",
+            "year": "",
+            "page": "",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "Blue in Green" in response.text
+
+
+def test_library_filters_by_artist(client, settings, db):
+    add_track(settings, db, "Blue in Green", "Miles Davis", "Kind of Blue", "Jazz", 1959)
+    add_track(settings, db, "Other", "Someone Else", "Different", "Pop", 2001)
+
+    response = client.get("/library", params={"artist": "Miles Davis"})
+
+    assert response.status_code == 200
+    assert "Blue in Green" in response.text
+    assert "Other" not in response.text
+    assert 'value="Miles Davis" selected' in response.text
+
+
+def test_library_filters_by_album(client, settings, db):
+    add_track(settings, db, "Blue in Green", "Miles Davis", "Kind of Blue", "Jazz", 1959)
+    add_track(settings, db, "Other", "Someone Else", "Different", "Pop", 2001)
+
+    response = client.get("/library", params={"album": "Kind of Blue"})
+
+    assert response.status_code == 200
+    assert "Blue in Green" in response.text
+    assert "Other" not in response.text
+    assert 'value="Kind of Blue" selected' in response.text
+
+
+def test_library_filters_by_genre(client, settings, db):
+    add_track(settings, db, "Blue in Green", "Miles Davis", "Kind of Blue", "Jazz", 1959)
+    add_track(settings, db, "Other", "Someone Else", "Different", "Pop", 2001)
+
+    response = client.get("/library", params={"genre": "Jazz"})
+
+    assert response.status_code == 200
+    assert "Blue in Green" in response.text
+    assert "Other" not in response.text
+    assert 'value="Jazz" selected' in response.text
+
+
+def test_library_filters_by_year(client, settings, db):
+    add_track(settings, db, "Blue in Green", "Miles Davis", "Kind of Blue", "Jazz", 1959)
+    add_track(settings, db, "Other", "Someone Else", "Different", "Pop", 2001)
+
+    response = client.get("/library", params={"year": "1959"})
+
+    assert response.status_code == 200
+    assert "Blue in Green" in response.text
+    assert "Other" not in response.text
+    assert 'value="1959" selected' in response.text
+
+
+def test_library_combines_search_and_filters(client, settings, db):
+    add_track(settings, db, "Blue in Green", "Miles Davis", "Kind of Blue", "Jazz", 1959)
+    add_track(settings, db, "So What", "Miles Davis", "Kind of Blue", "Jazz", 1959)
+    add_track(settings, db, "Other", "Someone Else", "Different", "Pop", 2001)
+
+    response = client.get(
+        "/library",
+        params={
+            "q": "green",
+            "artist": "Miles Davis",
+            "album": "Kind of Blue",
+            "genre": "Jazz",
+            "year": "1959",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "Blue in Green" in response.text
+    assert "So What" not in response.text
+    assert "Other" not in response.text
+
+
+def test_library_rejects_an_invalid_year_without_json(client, settings, db):
+    add_track(settings, db)
+
+    response = client.get("/library", params={"year": "not-a-year"})
+
+    assert response.status_code == 200
+    assert "Year must be a whole number." in response.text
+    assert "Song" in response.text
+
+
+def test_library_filter_selects_submit_the_form(client):
+    response = client.get("/library")
+
+    for field in ("artist", "album", "genre", "year"):
+        assert (
+            f'name="{field}" class="field" onchange="this.form.submit()"'
+            in response.text
+        )
+
+
 def test_library_paginates(client, settings, db):
     for index in range(51):
         add_track(settings, db, f"Song {index:02d}", "Artist", track=index)

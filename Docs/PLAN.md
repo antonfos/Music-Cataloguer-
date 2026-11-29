@@ -175,7 +175,7 @@ Status: complete (2026-11-28). 104 tests pass locally and in the dev image. A re
 - Tests: search and filters, pagination and clamping, catalog removal, playlist guard, range parsing, full and partial streams, unknown tracks, real MP3 range streaming.
 
 ### Phase 5 - Playlists and export
-Status: complete (2026-11-29). 170 tests pass locally and in the dev image. Two real MP3s were scanned and imported through the dev stack against the external MongoDB; a playlist was created, tracks added, reordered and renamed, then exported. The `.m3u8` listed the reordered tracks with relative filenames, the copies were host-owned, a deleted source file was reported as missing and omitted, and the playlist was deleted. All test data was cleaned up.
+Status: complete (2026-11-29). 178 tests pass locally and in the dev image. Two real MP3s were scanned and imported through the dev stack against the external MongoDB; a playlist was created, tracks added, reordered and renamed, then exported. The `.m3u8` listed the reordered tracks with relative filenames, the copies were host-owned, a deleted source file was reported as missing and omitted, and the playlist was deleted. All test data was cleaned up.
 - Playlist list, create, detail, rename and delete; unique names enforced by a unique index.
 - Add and remove tracks, move them up and down, and list tracks that were removed from the catalog.
 - Export to a folder under `/music/exports`, with collision-safe copies, an ordered `.m3u8` using relative filenames, and reporting for missing files and removed tracks.
@@ -192,11 +192,19 @@ Status: complete (2026-11-29). A real MP3 in `/tmp/outside-scan`, outside `/musi
 - Both stacks mount the host music library at the same path (`MUSIC_LIBRARY`, default `$HOME/Music`). The scan page defaults there and the picker has a Music library shortcut; the mount is read-write so trash and delete keep working. A headless Chrome run opened the picker, listed `/home/antonf/Music`, navigated into a subfolder and filled the selected path into the scan field.
 
 ### Import progress
-Status: complete (2026-11-29). 170 tests pass locally and in the dev image.
+Status: complete (2026-11-29). 178 tests pass locally and in the dev image.
 - Submitting the import form creates an `imports` job and redirects to `/import/<id>` instead of blocking on the request.
 - The progress page shows `processed / total`, a progress bar, and an error if the job fails; it refreshes every 2 seconds while running and redirects to the results when complete.
 - `import_files` accepts an `on_progress` callback, which the job uses to record each result as soon as it finishes.
 - Tests: callback ordering, job creation and redirect, progress counts and refresh markup, completion redirect, error display, unknown job.
+
+### Bug fix - library filters
+Status: complete (2026-11-29). 178 tests pass locally and in the dev image.
+- The filter form submitted empty selects, including `year=`, which FastAPI rejected as a 422 JSON error. Empty values are now accepted and treated as no filter.
+- Artist, album, genre and year selects submit the form automatically, so choosing a value filters the list immediately.
+- An invalid year renders an inline message instead of a JSON error.
+- Tests cover each filter, combined filters, empty form values, invalid years and the auto-submit markup.
+- Verified in the running app: selecting artist, album, genre and year each narrowed the library to one matching track, text search returned the track without a JSON error, and Clear restored the full list.
 
 ### Phase 6 - Hardening and documentation
 - End-to-end test: scan fixtures, import, dedupe, playlist export.
