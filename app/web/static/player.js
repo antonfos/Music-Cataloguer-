@@ -43,10 +43,10 @@
   function showInfo() {
     const track = current();
     if (!track) {
-      bar.hidden = true;
+      bar.classList.add("hidden");
       return;
     }
-    bar.hidden = false;
+    bar.classList.remove("hidden");
     title.textContent = track.title;
     artist.textContent = track.artist;
     position.textContent = `${state.index + 1} / ${state.queue.length}`;
@@ -55,7 +55,7 @@
   function playCurrent(seek) {
     const track = current();
     if (!track) {
-      bar.hidden = true;
+      bar.classList.add("hidden");
       return;
     }
     showInfo();

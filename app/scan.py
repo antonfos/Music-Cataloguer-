@@ -40,12 +40,9 @@ def excluded_dirs(settings: Settings) -> set[Path]:
 
 def validate_scan_root(root: str | Path, settings: Settings) -> Path:
     folder = Path(root).expanduser().resolve()
-    music_root = settings.music_root.expanduser().resolve()
 
     if not folder.is_dir():
         raise ValueError(f"not a directory: {folder}")
-    if not folder.is_relative_to(music_root):
-        raise ValueError(f"folder must be under {music_root}")
     if folder in excluded_dirs(settings):
         raise ValueError(f"cannot scan an output folder: {folder}")
     return folder

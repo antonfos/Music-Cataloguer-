@@ -31,6 +31,14 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def relative_source_path(settings: Settings, source: Path) -> Path:
+    resolved = source.resolve()
+    music_root = settings.music_root.resolve()
+    if resolved.is_relative_to(music_root):
+        return resolved.relative_to(music_root)
+    return Path("external") / resolved.name
+
+
 def unique_destination(directory: Path, filename: str) -> Path:
     candidate = directory / filename
     stem = candidate.stem
@@ -194,8 +202,7 @@ def apply_original_policy(settings: Settings, source: Path, policy: str) -> None
         source.unlink()
         return
 
-    relative = source.resolve().relative_to(settings.music_root.resolve())
-    target = settings.trash_dir / relative
+    target = settings.trash_dir / relative_source_path(settings, source)
     target = unique_destination(target.parent, target.name)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(source), str(target))

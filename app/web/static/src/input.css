@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+@source "../../templates";
+@source "../player.js";
+@source "../scan.js";
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.7);
+  }
+
+  body {
+    @apply bg-slate-950 text-slate-100 antialiased;
+  }
+
+  a {
+    @apply text-indigo-300 transition hover:text-indigo-200;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-slate-800 bg-slate-900/70 shadow-lg shadow-black/20;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm font-medium text-slate-100 transition hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400;
+  }
+
+  .btn-primary {
+    @apply border-indigo-500 bg-indigo-500 text-white hover:bg-indigo-400;
+  }
+
+  .btn-danger {
+    @apply border-rose-600 bg-rose-600 text-white hover:bg-rose-500;
+  }
+
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-slate-300 hover:bg-slate-800 hover:text-white;
+  }
+
+  .btn-sm {
+    @apply px-2 py-1 text-xs;
+  }
+
+  .field {
+    @apply rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500;
+  }
+
+  .label {
+    @apply flex flex-col gap-1 text-xs font-medium uppercase tracking-wide text-slate-400;
+  }
+
+  .data-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .data-table th {
+    @apply border-b border-slate-800 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400;
+  }
+
+  .data-table td {
+    @apply border-b border-slate-800/60 px-3 py-2 align-top;
+  }
+
+  .data-table tbody tr:hover {
+    @apply bg-slate-900/60;
+  }
+
+  .hint {
+    @apply text-sm text-slate-400;
+  }
+
+  .error {
+    @apply rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200;
+  }
+
+  .notice {
+    @apply rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200;
+  }
+
+  .badge {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
+  }
+
+  .status-pending,
+  .status-running {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-500/15 text-amber-300;
+  }
+
+  .status-imported,
+  .status-finished {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-emerald-500/15 text-emerald-300;
+  }
+
+  .status-duplicate {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-sky-500/15 text-sky-300;
+  }
+
+  .status-skipped {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-slate-500/15 text-slate-300;
+  }
+
+  .status-error {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-rose-500/15 text-rose-300;
+  }
+
+  .nav-link {
+    @apply rounded-md px-3 py-1.5 text-sm font-medium text-slate-400 transition hover:bg-slate-800 hover:text-white;
+  }
+
+  .nav-link-active {
+    @apply bg-slate-800 text-white;
+  }
+}

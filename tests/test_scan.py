@@ -86,12 +86,18 @@ def test_unreadable_file_is_recorded_as_error(settings, db, monkeypatch):
     assert document["fingerprint"] is None
 
 
-def test_scan_root_must_be_under_music_root(settings, db, tmp_path):
+def test_scan_allows_a_folder_outside_music_root(settings, db, tmp_path, monkeypatch):
     outside = tmp_path / "outside"
     outside.mkdir()
+    (outside / "one.mp3").write_bytes(b"x")
 
-    with pytest.raises(ValueError, match="must be under"):
-        scan_folder(settings, db, outside)
+    monkeypatch.setattr("app.scan.read_tags", fake_read_tags)
+    monkeypatch.setattr("app.scan.fingerprint", lambda path: "fp-outside")
+
+    result = scan_folder(settings, db, outside)
+
+    assert result.added == 1
+    assert db.files.find_one()["path"] == str((outside / "one.mp3").resolve())
 
 
 def test_output_folder_cannot_be_scanned(settings, db):

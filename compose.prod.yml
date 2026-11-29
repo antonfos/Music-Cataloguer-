@@ -10,10 +10,16 @@ services:
       MONGODB_URI: ${MONGODB_URI:-mongodb://host.docker.internal:27017}
       DB_NAME: ${DB_NAME:-music_catalog}
       MUSIC_ROOT: /music
+      MUSIC_LIBRARY: ${MUSIC_LIBRARY:-${HOME}/Music}
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     volumes:
       - ${MUSIC_ROOT:-./music}:/music
+      - type: bind
+        source: ${MUSIC_LIBRARY:-${HOME}/Music}
+        target: ${MUSIC_LIBRARY:-${HOME}/Music}
+        bind:
+          create_host_path: false
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

@@ -6,11 +6,11 @@ The collection is indexed in MongoDB, duplicates are detected by audio fingerpri
 
 ## Status
 
-Phase 4 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, import, duplicate review, and a searchable library with a persistent browser player. Next are playlists and export. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
+Phase 5 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, import, duplicate review, a searchable library with a persistent browser player, playlists with `.m3u8` export, and a Tailwind CSS interface. Next is the final hardening and documentation pass. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
 
 ## Features
 
-- Scan a folder and catalog title, artist, album, year, genre, duration and location.
+- Scan any folder the app can read and catalog title, artist, album, year, genre, duration and location.
 - Detect duplicate recordings across MP3 and FLAC using Chromaprint fingerprints.
 - Review duplicate groups and keep, move, trash or delete the extra copies without removing the repository track.
 - Convert FLAC and other lossless sources to MP3 192 kbps. Existing MP3 files are copied without re-encoding.
@@ -19,13 +19,15 @@ Phase 4 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, import, 
 - Browse, search and filter the library by artist, album, genre and year.
 - Play tracks with a persistent player bar and queue, streamed with HTTP range support.
 - Open a track detail page and remove it from the catalog without deleting the file.
-- Create playlists and export them as `.m3u8` plus copied tracks.
+- Create, rename and delete playlists, add and remove tracks, and reorder them.
+- Export a playlist as `.m3u8` plus copied tracks, with missing files reported.
 
 ## Stack
 
 - Python 3.12+, FastAPI, Jinja2, HTMX
 - MongoDB (external, not run by Docker)
 - mutagen for tags, ffmpeg for transcoding, Chromaprint (`fpcalc`) for fingerprints
+- Tailwind CSS v4, compiled to a committed stylesheet
 - Docker Compose for development and production
 
 ## Repository layout
@@ -38,10 +40,11 @@ Docs/               plan and database schema
 compose.dev.yml     development stack
 compose.prod.yml    production stack
 Dockerfile          multi-stage image
+package.json        Tailwind CSS build tooling
 .env.example        configuration template
 ```
 
-Media lives outside the repository, in a host folder mounted at `/music`:
+Repository outputs live outside the code repository, in a host folder mounted at `/music`:
 
 ```
 music/
@@ -59,12 +62,15 @@ Copy `.env.example` to `.env` and adjust:
 |----------|---------|---------|
 | `MONGODB_URI` | `mongodb://host.docker.internal:27017` | External MongoDB connection string |
 | `DB_NAME` | `music_catalog` | Database name |
-| `MUSIC_ROOT` | `./music` | Host folder mounted at `/music` |
+| `MUSIC_ROOT` | `./music` | Host folder mounted at `/music`; holds the repository, trash, duplicates and exports. It does not limit which folders can be scanned |
+| `MUSIC_LIBRARY` | `$HOME/Music` | Host music library mounted at the same path inside the container, so the scan picker can reach it. It must be readable and writable |
 | `APP_PORT` | `8000` | Host port for the web UI |
 | `PUID` | current user | UID the container runs and writes files as |
 | `PGID` | current group | GID the container runs and writes files as |
 
 The database name is `music_catalog`; tests use `music_catalog_test`.
+
+The default `MUSIC_LIBRARY` is `$HOME/Music`. That folder must exist before starting, because Compose does not create it; set `MUSIC_LIBRARY` to another existing folder if yours is elsewhere.
 
 The container runs as `PUID:PGID`, so files written to the mounted music folder stay owned by your user instead of root. `bin/start.sh` and `bin/maintenance.sh` default both values to the UID/GID of whoever runs them; set them explicitly in `.env` if the stack runs as a different user or through a scheduler.
 
@@ -91,7 +97,11 @@ Development mounts `./app`, enables uvicorn reload, and includes test dependenci
 
 ## Scanning
 
-Open `http://127.0.0.1:8000/scan`, or run the CLI inside the container:
+Open `http://127.0.0.1:8000/scan` and use Browse... to pick a folder from those visible to the app. The selected path is filled into the editable field. The same page and the CLI both accept a typed path.
+
+Both stacks mount your host music library at the same path, `$HOME/Music` by default. The scan page opens there and the picker has a **Music library** shortcut. Set `MUSIC_LIBRARY` in `.env` to use a different host folder. The mount is read-write because the default original policy moves files to `trash/`; a read-only mount would break trash and delete.
+
+Run the CLI inside the container:
 
 ```bash
 docker compose -f compose.dev.yml exec app python -m app scan /music/inbox
@@ -101,9 +111,23 @@ Outside Docker, with `MUSIC_ROOT` and `MONGODB_URI` set:
 
 ```bash
 python -m app scan ./music/inbox
+python -m app scan ~/Downloads/album
 ```
 
-Supported formats are `.mp3` and `.flac`. Scans skip the `repo`, `trash`, `duplicates` and `exports` folders. New files are stored as `pending`.
+The folder can be any directory the app can read. It does not have to be under `MUSIC_ROOT`.
+
+Inside Docker, the app only sees mounted paths. `/music` and `$HOME/Music` are mounted by default. To scan another host folder, set `MUSIC_LIBRARY` to it and restart, or add a bind mount to the app service in `compose.dev.yml` and `compose.prod.yml`, then use the container path:
+
+```yaml
+    volumes:
+      - /home/you/Downloads:/downloads:ro
+```
+
+```bash
+docker compose -f compose.dev.yml exec app python -m app scan /downloads
+```
+
+Supported formats are `.mp3` and `.flac`. Scans skip the configured `repo`, `trash`, `duplicates` and `exports` folders. New files are stored as `pending`. Sources outside `MUSIC_ROOT` import normally; if their originals are trashed or moved as duplicates, they go under `trash/external/` or `duplicates/external/`.
 
 ## Importing
 
@@ -150,6 +174,32 @@ The stream endpoint is `/tracks/<id>/stream`. It returns `206 Partial Content` w
 
 A track detail page shows the metadata and file path, plays the track, and can remove it from the catalog. Removal deletes only the `tracks` record; the repository file stays on disk. Removal is refused while a playlist references the track.
 
+## Playlists and export
+
+Open `http://127.0.0.1:8000/playlists` to create a playlist. Names are unique. A playlist stores an ordered list of track IDs, so renaming or deleting a playlist never changes the library.
+
+On a playlist page, search the library and add tracks, then use Up and Down to reorder, Remove to drop a track, and Play playlist to start it in the player. Tracks that were removed from the catalog are listed separately and can be cleaned out of the playlist.
+
+Export writes to a folder under `music/exports/`. The folder must resolve inside that directory; `..` and absolute paths elsewhere are rejected. Each export:
+
+- copies the available tracks with collision-safe names such as `Artist - Title (2).mp3`;
+- writes `<playlist>.m3u8` with relative filenames, in playlist order;
+- reports tracks whose files are missing or whose catalog record was removed, and leaves them out of the playlist file.
+
+The repository remains the source of truth; export only copies files.
+
+## Interface and CSS
+
+The UI uses Tailwind CSS v4 with a small set of component classes in `app/web/static/src/input.css`. The compiled stylesheet `app/web/static/app.css` is committed because the development stack bind-mounts `./app`.
+
+Rebuild it after changing templates or the Tailwind source:
+
+```bash
+bin/build-css.sh
+```
+
+The script installs the pinned `@tailwindcss/cli` version from `package.json` and runs it in `node:22-alpine`, so the host does not need a compatible Node version.
+
 ## Maintenance
 
 ```bash
@@ -173,6 +223,7 @@ bin/maintenance.sh prune
 - Removing a track from the catalog keeps the file on disk and is blocked while a playlist references it.
 - Imported files are written as your host user, so the music folder stays manageable without root.
 - Playlist export copies files; the repository remains the source of truth.
+- Scanning outside `MUSIC_ROOT` is supported. Originals moved to trash or duplicates are kept under an `external/` subfolder.
 
 ## Documentation
 
@@ -187,3 +238,5 @@ bin/maintenance.sh test
 ```
 
 The suite uses pytest and mongomock for unit tests. Integration tests generate short audio fixtures with ffmpeg and require `fpcalc`; both binaries are installed in the application image, and the integration tests are skipped when they are missing.
+
+After changing templates, run `bin/build-css.sh` before `bin/maintenance.sh test` so the committed stylesheet matches the markup.

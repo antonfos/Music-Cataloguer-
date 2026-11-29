@@ -1,50 +1,73 @@
 {% extends "base.html" %}
 {% block title %}Duplicate results - Music Catalog{% endblock %}
 {% block content %}
-<h1>Duplicate resolution{% if result.dry_run %} (dry run){% endif %}</h1>
+<div class="mb-6">
+  <a href="/duplicates" class="text-sm">Back to duplicate groups</a>
+  <h1 class="mt-2 text-2xl font-semibold tracking-tight text-white">Duplicate resolution{% if result.dry_run %} (dry run){% endif %}</h1>
+</div>
 
-<dl>
-  <dt>Track</dt>
-  <dd>{{ result.artist }} - {{ result.title }}</dd>
-  <dt>Action</dt>
-  <dd>{{ result.action }}</dd>
-  <dt>Kept</dt>
-  <dd>{{ result.keeper.path }}</dd>
-  <dt>Duplicates</dt>
-  <dd>{{ result.duplicates|length }}</dd>
-  <dt>Size</dt>
-  <dd>{{ result.size_bytes|filesize }}</dd>
-</dl>
+<section class="card mb-6 p-5">
+  <dl class="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Track</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ result.artist }} - {{ result.title }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Action</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ result.action }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Duplicates</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ result.duplicates|length }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Size</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ result.size_bytes|filesize }}</dd>
+    </div>
+    <div class="sm:col-span-2">
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Kept</dt>
+      <dd class="mt-1 break-all font-mono text-xs text-slate-400">{{ result.keeper.path }}</dd>
+    </div>
+  </dl>
+</section>
 
 {% if result.messages %}
-<h2>Messages</h2>
-<ul>
-  {% for message in result.messages %}
-  <li class="error">{{ message }}</li>
-  {% endfor %}
-</ul>
+<section class="card mb-6 p-5">
+  <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-300">Messages</h2>
+  <ul class="mt-3 space-y-2">
+    {% for message in result.messages %}
+    <li class="error">{{ message }}</li>
+    {% endfor %}
+  </ul>
+</section>
 {% endif %}
 
-<table>
-  <thead>
-    <tr>
-      <th>File</th>
-      <th>Format</th>
-      <th>Size</th>
-      <th>Status</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for copy in result.duplicates %}
-    <tr>
-      <td>{{ copy.path }}</td>
-      <td>{{ copy.format }}</td>
-      <td>{{ copy.size|filesize }}</td>
-      <td>{{ "planned" if result.dry_run else result.action }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
+{% if result.duplicates %}
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>File</th>
+          <th>Format</th>
+          <th>Size</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for copy in result.duplicates %}
+        <tr>
+          <td class="break-all font-mono text-xs text-slate-400">{{ copy.path }}</td>
+          <td>{{ copy.format }}</td>
+          <td class="whitespace-nowrap">{{ copy.size|filesize }}</td>
+          <td>{{ "planned" if result.dry_run else result.action }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 
-<p><a href="/duplicates">Back to duplicate groups</a></p>
+<p class="mt-6"><a href="/duplicates" class="btn">Back to duplicate groups</a></p>
 {% endblock %}

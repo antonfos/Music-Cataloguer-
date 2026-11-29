@@ -2,60 +2,85 @@
 {% block title %}Scan - Music Catalog{% endblock %}
 {% block head %}{% if scan.status == "running" %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
 {% block content %}
-<h1>Scan {{ scan.root }}</h1>
+<div class="mb-6">
+  <a href="/scan" class="text-sm">Back to scans</a>
+  <h1 class="mt-2 break-all text-2xl font-semibold tracking-tight text-white">Scan {{ scan.root }}</h1>
+</div>
 
-<dl>
-  <dt>Status</dt>
-  <dd class="status-{{ scan.status }}">{{ scan.status }}</dd>
-  <dt>Started</dt>
-  <dd>{{ scan.started_at.strftime("%Y-%m-%d %H:%M:%S") if scan.started_at else "" }}</dd>
-  <dt>Finished</dt>
-  <dd>{{ scan.finished_at.strftime("%Y-%m-%d %H:%M:%S") if scan.finished_at else "" }}</dd>
-  <dt>Progress</dt>
-  <dd>{{ scan.processed }} / {{ scan.total }}</dd>
-  <dt>Added</dt>
-  <dd>{{ scan.added }}</dd>
-  <dt>Skipped</dt>
-  <dd>{{ scan.skipped }}</dd>
-  <dt>Errors</dt>
-  <dd>{{ scan.errors }}</dd>
-  <dt>Unsupported</dt>
-  <dd>{{ scan.get("unsupported", 0) }}</dd>
-</dl>
+{% if scan.get("error") %}<p class="error mb-4">{{ scan.error }}</p>{% endif %}
 
-{% if scan.get("error") %}<p class="error">{{ scan.error }}</p>{% endif %}
+<section class="card mb-6 p-5">
+  <dl class="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Status</dt>
+      <dd class="mt-1"><span class="status-{{ scan.status }}">{{ scan.status }}</span></dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Started</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ scan.started_at.strftime("%Y-%m-%d %H:%M:%S") if scan.started_at else "" }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Finished</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ scan.finished_at.strftime("%Y-%m-%d %H:%M:%S") if scan.finished_at else "" }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Progress</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ scan.processed }} / {{ scan.total }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Added</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ scan.added }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Skipped</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ scan.skipped }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Errors</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ scan.errors }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Unsupported</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ scan.get("unsupported", 0) }}</dd>
+    </div>
+  </dl>
+</section>
 
-<h2>Files</h2>
+<h2 class="mb-3 text-lg font-semibold text-white">Files</h2>
 {% if files %}
-<table>
-  <thead>
-    <tr>
-      <th>File</th>
-      <th>Status</th>
-      <th>Artist</th>
-      <th>Title</th>
-      <th>Album</th>
-      <th>Year</th>
-      <th>Length</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for file in files %}
-    {% set tags = file.tags or {} %}
-    <tr>
-      <td>{{ file.filename }}</td>
-      <td class="status-{{ file.status }}">{{ file.status }}</td>
-      <td>{{ tags.get("artist") or "" }}</td>
-      <td>{{ tags.get("title") or "" }}</td>
-      <td>{{ tags.get("album") or "" }}</td>
-      <td>{{ tags.get("year") or "" }}</td>
-      <td>{{ "%.0f s"|format(file.duration) if file.duration else "" }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% if files|length == 100 %}<p class="hint">Showing the first 100 files.</p>{% endif %}
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>File</th>
+          <th>Status</th>
+          <th>Artist</th>
+          <th>Title</th>
+          <th>Album</th>
+          <th>Year</th>
+          <th>Length</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for file in files %}
+        {% set tags = file.tags or {} %}
+        <tr>
+          <td class="break-all font-mono text-xs text-slate-400">{{ file.filename }}</td>
+          <td><span class="status-{{ file.status }}">{{ file.status }}</span></td>
+          <td>{{ tags.get("artist") or "" }}</td>
+          <td>{{ tags.get("title") or "" }}</td>
+          <td>{{ tags.get("album") or "" }}</td>
+          <td>{{ tags.get("year") or "" }}</td>
+          <td class="whitespace-nowrap">{{ "%.0f s"|format(file.duration) if file.duration else "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% if files|length == 100 %}<p class="hint mt-3">Showing the first 100 files.</p>{% endif %}
 {% else %}
-<p>No files recorded for this scan.</p>
+<div class="card px-6 py-10 text-center text-sm text-slate-400">No files recorded for this scan.</div>
 {% endif %}
 {% endblock %}

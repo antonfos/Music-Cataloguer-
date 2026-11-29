@@ -1,47 +1,79 @@
 {% extends "base.html" %}
 {% block title %}{{ track.title }} - Music Catalog{% endblock %}
 {% block content %}
-<h1>{{ track.title }}</h1>
-<p>
-  {{ track.artist }}
-  {% if track.album %}| {{ track.album }}{% endif %}
-  {% if track.year %}({{ track.year }}){% endif %}
-</p>
-
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-{% if not exists %}<p class="error">The audio file is missing from the repository.</p>{% endif %}
-
-<dl>
-  <dt>Artist</dt>
-  <dd>{{ track.artist }}</dd>
-  <dt>Album</dt>
-  <dd>{{ track.album or "" }}</dd>
-  <dt>Year</dt>
-  <dd>{{ track.year or "" }}</dd>
-  <dt>Genre</dt>
-  <dd>{{ track.genre or "" }}</dd>
-  <dt>Track</dt>
-  <dd>{{ track.track or "" }}</dd>
-  <dt>Length</dt>
-  <dd>{{ track.duration|duration }}</dd>
-  <dt>Bitrate</dt>
-  <dd>{{ track.bitrate }} kbps</dd>
-  <dt>File</dt>
-  <dd>{{ track.path }}</dd>
-  <dt>Size</dt>
-  <dd>{{ track.size|filesize }}</dd>
-</dl>
-
-{% if exists %}
-<div class="row">
-  <button type="button" data-track-index="0">Play</button>
+<div class="mb-6">
+  <a href="/library" class="text-sm">Back to library</a>
+  <h1 class="mt-2 text-2xl font-semibold tracking-tight text-white">{{ track.title }}</h1>
+  <p class="mt-1 text-sm text-slate-400">
+    {{ track.artist }}
+    {% if track.album %}| {{ track.album }}{% endif %}
+    {% if track.year %}({{ track.year }}){% endif %}
+  </p>
 </div>
-<script type="application/json" id="track-queue">{{ queue|tojson }}</script>
-{% endif %}
 
-<form method="post" action="/tracks/{{ track._id }}/delete" onsubmit="return confirm('Remove this track from the catalog? The file will be kept.');">
-  <button type="submit">Remove from catalog</button>
-</form>
+{% if error %}<p class="error mb-4">{{ error }}</p>{% endif %}
+{% if not exists %}<p class="error mb-4">The audio file is missing from the repository.</p>{% endif %}
 
-<p><a href="/library">Back to library</a></p>
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="card p-5 lg:col-span-2">
+    <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-300">Details</h2>
+    <dl class="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Artist</dt>
+        <dd class="mt-0.5 text-sm text-slate-200">{{ track.artist }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Album</dt>
+        <dd class="mt-0.5 text-sm text-slate-200">{{ track.album or "" }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Year</dt>
+        <dd class="mt-0.5 text-sm text-slate-200">{{ track.year or "" }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Genre</dt>
+        <dd class="mt-0.5 text-sm text-slate-200">{{ track.genre or "" }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Track</dt>
+        <dd class="mt-0.5 text-sm text-slate-200">{{ track.track or "" }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Length</dt>
+        <dd class="mt-0.5 text-sm text-slate-200">{{ track.duration|duration }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Bitrate</dt>
+        <dd class="mt-0.5 text-sm text-slate-200">{{ track.bitrate }} kbps</dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Size</dt>
+        <dd class="mt-0.5 text-sm text-slate-200">{{ track.size|filesize }}</dd>
+      </div>
+      <div class="sm:col-span-2">
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">File</dt>
+        <dd class="mt-0.5 break-all font-mono text-xs text-slate-400">{{ track.path }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <aside class="space-y-6">
+    {% if exists %}
+    <section class="card p-5">
+      <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-300">Playback</h2>
+      <button type="button" class="btn btn-primary mt-4 w-full" data-track-index="0">Play</button>
+    </section>
+    {% endif %}
+
+    <section class="card border-rose-900/60 p-5">
+      <h2 class="text-sm font-semibold uppercase tracking-wide text-rose-300">Catalog</h2>
+      <p class="mt-2 text-sm text-slate-400">Removing the track keeps the audio file on disk.</p>
+      <form method="post" action="/tracks/{{ track._id }}/delete" class="mt-4" onsubmit="return confirm('Remove this track from the catalog? The file will be kept.');">
+        <button type="submit" class="btn btn-danger w-full">Remove from catalog</button>
+      </form>
+    </section>
+  </aside>
+</div>
+
+{% if exists %}<script type="application/json" id="track-queue">{{ queue|tojson }}</script>{% endif %}
 {% endblock %}

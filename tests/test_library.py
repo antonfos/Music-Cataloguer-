@@ -142,6 +142,17 @@ def test_trash_moves_original(settings, db, fake_binaries):
     assert (settings.trash_dir / "inbox" / "song.flac").exists()
 
 
+def test_trash_moves_an_outside_original(settings, db, fake_binaries):
+    outside = settings.music_root.parent / "elsewhere" / "song.flac"
+    file_id = add_file(settings, db, path=outside)
+
+    result = import_files(settings, db, [file_id], original_policy="trash")[0]
+
+    assert result.status == "imported"
+    assert not outside.exists()
+    assert (settings.trash_dir / "external" / "song.flac").exists()
+
+
 def test_delete_removes_original(settings, db, fake_binaries):
     file_id = add_file(settings, db)
 

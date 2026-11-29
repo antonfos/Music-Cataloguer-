@@ -7,7 +7,7 @@ from bson import ObjectId
 from pymongo.database import Database
 
 from app.config import Settings
-from app.library import unique_destination
+from app.library import relative_source_path, unique_destination
 
 RESOLUTION_ACTIONS = ("keep", "move", "trash", "delete")
 
@@ -190,8 +190,7 @@ def find_duplicate_group(db: Database, fingerprint: str) -> DuplicateGroup | Non
 
 
 def _destination(settings: Settings, source: Path, root: Path) -> Path:
-    relative = source.resolve().relative_to(settings.music_root.resolve())
-    target = root / relative
+    target = root / relative_source_path(settings, source)
     return unique_destination(target.parent, target.name)
 
 

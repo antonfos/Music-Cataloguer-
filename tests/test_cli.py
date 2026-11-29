@@ -29,6 +29,7 @@ def make_settings(tmp_path):
         mongodb_uri="mongodb://localhost:27017",
         db_name="cli_test",
         music_root=tmp_path / "music",
+        music_library=None,
     )
 
 

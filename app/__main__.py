@@ -16,7 +16,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
 
     scan = commands.add_parser("scan", help="scan a folder and add new tracks to the catalog")
-    scan.add_argument("folder", help="folder under the music root")
+    scan.add_argument("folder", help="folder to scan (any path the app can read)")
 
     importer = commands.add_parser("import", help="import pending files into the repository")
     importer.add_argument("paths", nargs="*", help="specific file paths (default: all pending)")

@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     mongodb_uri: str = "mongodb://localhost:27017"
     db_name: str = "music_catalog"
     music_root: Path = Path("/music")
+    music_library: Path | None = None
+
+    @property
+    def default_scan_root(self) -> Path:
+        return self.music_library or self.music_root
 
     @property
     def repo_dir(self) -> Path:

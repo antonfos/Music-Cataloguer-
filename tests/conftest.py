@@ -19,6 +19,7 @@ def settings(tmp_path):
         mongodb_uri="mongodb://localhost:27017",
         db_name="music_catalog_test",
         music_root=tmp_path / "music",
+        music_library=None,
     )
 
 
@@ -46,6 +47,8 @@ def make_audio():
         track="1",
         comment=None,
         bitrate=None,
+        frequency=440,
+        duration=5,
     ):
         path.parent.mkdir(parents=True, exist_ok=True)
         command = [
@@ -56,7 +59,7 @@ def make_audio():
             "-f",
             "lavfi",
             "-i",
-            "sine=frequency=440:duration=5",
+            f"sine=frequency={frequency}:duration={duration}",
         ]
         if path.suffix == ".mp3" and bitrate:
             command += ["-b:a", bitrate]

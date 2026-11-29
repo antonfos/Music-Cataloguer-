@@ -23,11 +23,14 @@ Status: agreed, ready to implement. Scope is defined by `AGENT.md`.
 | 15 | MongoDB | External server configured by `MONGODB_URI` in `.env`; Linux containers reach a host Mongo via `host.docker.internal:host-gateway` | Keeps data outside Docker; no database container |
 | 16 | Media storage | Host music root bind-mounted at `/music`; repository `/music/repo`, trash `/music/trash`, duplicates `/music/duplicates`, exports `/music/exports`. Container paths are fixed in both modes | Music survives rebuilds and catalog paths stay valid across dev and prod |
 | 17 | Operations | `bin/start.sh`, `bin/stop.sh`, `bin/maintenance.sh` (status, health, logs, shell, test, backup, restore, prune) | One entry point per routine task |
-| 18 | Scan sources | Source folders live under the mounted `/music` root; the scanner skips `repo`, `trash`, `duplicates` and `exports`. Other locations need an extra bind mount | Simple, explicit path handling inside the container |
+| 18 | Scan sources | Any folder path the app can read can be scanned, not only `MUSIC_ROOT`. The scanner still skips the configured `repo`, `trash`, `duplicates` and `exports` folders. Both stacks bind-mount the host music library (`MUSIC_LIBRARY`, default `$HOME/Music`) at the same path, so the picker can reach it without extra setup. Other host folders must be bind-mounted. Sources outside `MUSIC_ROOT` are moved under `external/` when trashed or deduplicated | The user chooses the folder; the default mount makes their own library reachable, while other host paths stay an operational concern |
 | 19 | File ownership | Containers run as `PUID:PGID`, defaulting to the invoking user's UID/GID; `bin/` scripts export them | Files written to the host music folder stay owned by the user, not root |
 | 20 | Duplicate resolution | The repository track is always the keeper. Extra copies can be kept, moved to `duplicates/`, moved to `trash/`, or deleted; each decision is recorded on the `files` document and applied once. Tracks are never removed | Protects the canonical repository and playlist references while still allowing space recovery |
 | 21 | Library search | Case-insensitive substring match on title, artist and album, plus exact artist/album/genre/year filters and 50-per-page pagination | Simple, predictable search that works with both MongoDB and the test mock |
 | 22 | Player and streaming | Fixed player bar on every page, queue and position in `localStorage`, audio served by `/tracks/<id>/stream` with HTTP range responses | Keeps playback state across navigation without an SPA, and allows seeking |
+| 23 | Playlist model | Playlists store an ordered `track_ids` array and a unique name; deleting a playlist never touches the library | Order is explicit and simple, and playlist operations stay independent of track data |
+| 24 | Playlist export | Export folders must resolve under `/music/exports`; the `.m3u8` uses relative filenames and copies are collision-safe; missing files and removed tracks are reported and omitted | Produces a portable folder without leaking writes outside the music root |
+| 25 | Styling | Tailwind CSS v4 compiled with the pinned CLI in `node:22-alpine`; the generated `app.css` is committed because dev bind-mounts `./app` | Works with the host's older Node and keeps the runtime image free of Node |
 
 Deferred (not in initial scope): multi-disc numbering, online metadata enrichment, additional formats (`.m4a`, `.ogg`, `.wav`), remote access/authentication, parallel scanning, registry publishing, CI.
 
@@ -44,6 +47,7 @@ bin/
   start.sh          build and start dev or prod
   stop.sh           stop the stack
   maintenance.sh    status, health, logs, shell, test, backup, restore, prune
+  build-css.sh      compile Tailwind in node:22-alpine
 app/
   config.py       env settings (Mongo URI, repo path, trash path)
   db.py           Mongo client, indexes
@@ -60,7 +64,8 @@ app/
     routes.py     HTML pages + JSON endpoints
     streaming.py  HTTP range parsing and file chunks
     templates/
-    static/       style.css, player.js
+    static/       app.css (generated), src/input.css, player.js
+package.json      Tailwind CLI version and scripts
 tests/
 Docs/
   PLAN.md
@@ -71,7 +76,7 @@ External binaries: `ffmpeg` and `fpcalc` (chromaprint). The app checks both at s
 
 ## Data flow
 
-1. User enters a source folder under `/music`. A scan walks it (skipping `repo`, `trash`, `duplicates`, `exports`), reads tags and duration with mutagen, computes a fingerprint with `fpcalc`, and stores one `files` document per path with status `pending`.
+1. User enters any source folder the app can read. A scan walks it (skipping `repo`, `trash`, `duplicates`, `exports`), reads tags and duration with mutagen, computes a fingerprint with `fpcalc`, and stores one `files` document per path with status `pending`.
 2. The review screen lists pending files, flags files whose fingerprint already exists in `tracks`, and flags files with missing tags.
 3. User selects files and starts an import. For each file:
    - MP3: copy to a temp file and rewrite tags.
@@ -82,6 +87,7 @@ External binaries: `ffmpeg` and `fpcalc` (chromaprint). The app checks both at s
    - Apply the chosen original policy: keep, move to trash, or delete.
 4. Duplicate review groups files and tracks by fingerprint. The repository track is always kept; per group the user keeps all copies, moves the extras to `duplicates/`, moves them to `trash/`, or deletes them. The decision is recorded so the group is not shown again.
 5. Library and player read from `tracks`. Search and exact filters select a page of 50 tracks; the player streams each track through a range-capable endpoint and keeps its queue and position in browser storage.
+6. A scan root can be any directory the app can read. Files outside `MUSIC_ROOT` import normally; when their originals are trashed or moved as duplicates, they are stored under `trash/external/` or `duplicates/external/` with collision-safe names.
 6. Playlists store track references only. Export writes `.m3u8` plus copies of the tracks.
 
 ## Deployment
@@ -168,9 +174,21 @@ Status: complete (2026-11-28). 104 tests pass locally and in the dev image. A re
 - Tests: search and filters, pagination and clamping, catalog removal, playlist guard, range parsing, full and partial streams, unknown tracks, real MP3 range streaming.
 
 ### Phase 5 - Playlists and export
-- Create, rename, delete playlists; add/remove tracks; reorder.
-- Export to a chosen folder: `playlist.m3u8` with relative paths plus copied tracks; collision-safe.
-- Tests: m3u8 content and order, files copied, missing track reported.
+Status: complete (2026-11-29). 164 tests pass locally and in the dev image. Two real MP3s were scanned and imported through the dev stack against the external MongoDB; a playlist was created, tracks added, reordered and renamed, then exported. The `.m3u8` listed the reordered tracks with relative filenames, the copies were host-owned, a deleted source file was reported as missing and omitted, and the playlist was deleted. All test data was cleaned up.
+- Playlist list, create, detail, rename and delete; unique names enforced by a unique index.
+- Add and remove tracks, move them up and down, and list tracks that were removed from the catalog.
+- Export to a folder under `/music/exports`, with collision-safe copies, an ordered `.m3u8` using relative filenames, and reporting for missing files and removed tracks.
+- Interface rewritten with Tailwind CSS v4; the compiled stylesheet is committed and built with `bin/build-css.sh`.
+- `ensure_indexes` upgrades a pre-existing non-unique playlist name index and refuses to do so when duplicate names already exist.
+- Tests: playlist CRUD, ordering and boundaries, duplicate names, export paths and collisions, missing files and removed tracks, web routes, real MP3 export, index migration.
+
+### Specification update - scan any local folder
+Status: complete (2026-11-29). A real MP3 in `/tmp/outside-scan`, outside `/music`, was scanned and imported through the dev stack against the external MongoDB. The repository copy was created and the original moved to `trash/external/`; all test data was cleaned up.
+- Scan validation accepts any directory the app can read and still rejects the configured output folders.
+- Sources outside `MUSIC_ROOT` import normally; originals and duplicate copies are moved under `external/` in trash or duplicates.
+- Inside Docker, host folders must be bind-mounted; the scan page and README explain this.
+- The scan page has a server-side folder browser. It lists directories the app can see, hides the configured output folders, and fills the selected path into the editable input.
+- Both stacks mount the host music library at the same path (`MUSIC_LIBRARY`, default `$HOME/Music`). The scan page defaults there and the picker has a Music library shortcut; the mount is read-write so trash and delete keep working. A headless Chrome run opened the picker, listed `/home/antonf/Music`, navigated into a subfolder and filled the selected path into the scan field.
 
 ### Phase 6 - Hardening and documentation
 - End-to-end test: scan fixtures, import, dedupe, playlist export.

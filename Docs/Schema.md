@@ -61,7 +61,7 @@ One document per audio file found during a scan. Holds the review and import sta
 |-------|------|-------|
 | `_id` | ObjectId | |
 | `scan_id` | ObjectId | Reference to `scans` |
-| `path` | string | Absolute source path; unique |
+| `path` | string | Absolute source path; unique. May be outside the configured music root |
 | `filename` | string | Original file name |
 | `format` | string | `mp3`, `flac` |
 | `size` | int | Bytes |
@@ -91,7 +91,7 @@ Progress record for one scan run.
 | Field | Type | Notes |
 |-------|------|-------|
 | `_id` | ObjectId | |
-| `root` | string | Folder scanned |
+| `root` | string | Folder scanned; any absolute path the app can read |
 | `status` | string | `running`, `completed`, `failed` |
 | `total` | int | Supported audio files discovered |
 | `processed` | int | Supported files handled so far |
@@ -112,12 +112,12 @@ Playlist metadata and ordered track references. No audio is stored here.
 | Field | Type | Notes |
 |-------|------|-------|
 | `_id` | ObjectId | |
-| `name` | string | Required |
+| `name` | string | Required and unique |
 | `track_ids` | array of ObjectId | Ordered; references `tracks._id` |
 | `created_at` | datetime | |
 | `updated_at` | datetime | |
 
-Indexes: `{ name: 1 }`, `{ updated_at: -1 }`
+Indexes: `{ name: 1 }` unique, `{ updated_at: -1 }`. `ensure_indexes` replaces an older non-unique `name_1` index, and refuses when duplicate names already exist.
 
 Example:
 
@@ -140,6 +140,8 @@ Example:
 
 Deleting a track is blocked while any playlist references it; the API returns the playlists that do. A successful catalog removal deletes the `tracks` document, clears `files.track_id` and `files.duplicate_of` references, and leaves the audio file on disk.
 
+Playlist export is a filesystem operation, not a collection. It resolves the target under `/music/exports`, copies each available track with a collision-safe filename, and writes `<playlist>.m3u8` with relative filenames in `track_ids` order. Missing files and track IDs that no longer resolve are reported and omitted from the playlist file. No export record is stored in MongoDB.
+
 ## Lifecycle
 
 1. Scan creates a `scans` document and `files` documents with status `pending`.
@@ -150,3 +152,5 @@ Deleting a track is blocked while any playlist references it; the API returns th
 6. A duplicate group is derived from `tracks` plus unresolved `files` with the same fingerprint. Missing source paths, `error` files and resolved files do not appear.
 7. Unsupported files are counted on the scan; unreadable supported files are stored with status `error` for visibility.
 8. Removing a track from the catalog deletes the `tracks` document, clears file references, and keeps the repository file. The removal is refused if any playlist references the track.
+9. Playlists reference tracks by ID in array order. Deleting a playlist removes only its `playlists` document. Export copies the available files and writes the `.m3u8`; it never modifies `tracks` or `files`.
+10. Sources outside `MUSIC_ROOT` import normally. Their originals or duplicate copies are moved to `<trash|duplicates>/external/<filename>` with collision-safe names, so the music root stays the only place for repository outputs.

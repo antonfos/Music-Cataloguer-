@@ -1,53 +1,85 @@
 {% extends "base.html" %}
 {% block title %}Scan - Music Catalog{% endblock %}
 {% block content %}
-<h1>Scan a folder</h1>
+<div class="mb-6">
+  <h1 class="text-2xl font-semibold tracking-tight text-white">Scan a folder</h1>
+  <p class="mt-1 text-sm text-slate-400">Catalog supported audio files before importing them.</p>
+</div>
 
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if error %}<p class="error mb-4">{{ error }}</p>{% endif %}
 
-<form method="post" action="/scan">
-  <label for="root">Folder under {{ music_root }}</label>
-  <div class="row">
-    <input id="root" name="root" value="{{ root or music_root }}" required>
-    <button type="submit">Start scan</button>
+<form method="post" action="/scan" class="card mb-6 p-4">
+  <label for="root" class="label">Folder to scan</label>
+  <div class="mt-2 flex flex-wrap gap-2">
+    <input id="root" name="root" value="{{ root or default_root }}" required class="field min-w-64 flex-1">
+    <button type="button" id="browse-folders" class="btn">Browse...</button>
+    <button type="submit" class="btn btn-primary">Start scan</button>
   </div>
+  <p class="hint mt-3">
+    Any folder the app can read. The default is {{ default_root }}; inside Docker, bind-mount other host folders into the container first.
+    Supported formats: .mp3 and .flac. The repo, trash, duplicates and exports folders are skipped.
+  </p>
 </form>
 
-<p class="hint">
-  Supported formats: .mp3 and .flac. The repo, trash, duplicates and exports folders are skipped.
-</p>
+<dialog id="folder-picker" data-root="{{ music_root }}"{% if library_dir %} data-library="{{ library_dir }}"{% endif %} aria-labelledby="folder-picker-title" class="w-[min(44rem,92vw)] rounded-xl border border-slate-700 bg-slate-900 p-0 text-slate-100 shadow-2xl">
+  <div class="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+    <h2 id="folder-picker-title" class="text-sm font-semibold text-white">Pick a folder</h2>
+    <button type="button" id="picker-close" class="btn btn-sm btn-ghost">Close</button>
+  </div>
+  <div class="px-4 py-3">
+    <p class="hint">Only folders visible to the app are listed.</p>
+    <p id="picker-path" class="mt-2 break-all font-mono text-xs text-slate-300"></p>
+    <div class="mt-3 flex gap-2">
+      <button type="button" id="picker-up" class="btn btn-sm disabled:cursor-not-allowed disabled:opacity-40">Up</button>
+      <button type="button" id="picker-home" class="btn btn-sm">Music root</button>
+      {% if library_dir %}<button type="button" id="picker-library" class="btn btn-sm">Music library</button>{% endif %}
+    </div>
+    <ul id="picker-list" class="mt-3 max-h-72 space-y-1 overflow-y-auto"></ul>
+    <p id="picker-error" class="error mt-3 hidden"></p>
+  </div>
+  <div class="flex justify-end gap-2 border-t border-slate-800 px-4 py-3">
+    <button type="button" id="picker-cancel" class="btn">Cancel</button>
+    <button type="button" id="picker-select" class="btn btn-primary">Use this folder</button>
+  </div>
+</dialog>
 
-<h2>Recent scans</h2>
+<h2 class="mb-3 text-lg font-semibold text-white">Recent scans</h2>
 {% if scans %}
-<table>
-  <thead>
-    <tr>
-      <th>Started</th>
-      <th>Folder</th>
-      <th>Status</th>
-      <th>Added</th>
-      <th>Skipped</th>
-      <th>Errors</th>
-      <th>Unsupported</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for scan in scans %}
-    <tr>
-      <td>
-        <a href="/scan/{{ scan._id }}">{{ scan.started_at.strftime("%Y-%m-%d %H:%M:%S") if scan.started_at else "" }}</a>
-      </td>
-      <td>{{ scan.root }}</td>
-      <td class="status-{{ scan.status }}">{{ scan.status }}</td>
-      <td>{{ scan.added }}</td>
-      <td>{{ scan.skipped }}</td>
-      <td>{{ scan.errors }}</td>
-      <td>{{ scan.get("unsupported", 0) }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Started</th>
+          <th>Folder</th>
+          <th>Status</th>
+          <th>Added</th>
+          <th>Skipped</th>
+          <th>Errors</th>
+          <th>Unsupported</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for scan in scans %}
+        <tr>
+          <td class="whitespace-nowrap">
+            <a href="/scan/{{ scan._id }}">{{ scan.started_at.strftime("%Y-%m-%d %H:%M:%S") if scan.started_at else "" }}</a>
+          </td>
+          <td class="break-all font-mono text-xs text-slate-400">{{ scan.root }}</td>
+          <td><span class="status-{{ scan.status }}">{{ scan.status }}</span></td>
+          <td>{{ scan.added }}</td>
+          <td>{{ scan.skipped }}</td>
+          <td>{{ scan.errors }}</td>
+          <td>{{ scan.get("unsupported", 0) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
 {% else %}
-<p>No scans yet.</p>
+<div class="card px-6 py-10 text-center text-sm text-slate-400">No scans yet.</div>
 {% endif %}
+
+<script src="{{ url_for('static', path='scan.js') }}"></script>
 {% endblock %}

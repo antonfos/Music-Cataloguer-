@@ -1,59 +1,70 @@
 {% extends "base.html" %}
 {% block title %}Import - Music Catalog{% endblock %}
 {% block content %}
-<h1>Import pending files</h1>
+<div class="mb-6">
+  <h1 class="text-2xl font-semibold tracking-tight text-white">Import pending files</h1>
+  <p class="mt-1 text-sm text-slate-400">Normalise tags and copy tracks into the repository.</p>
+</div>
 
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if error %}<p class="error mb-4">{{ error }}</p>{% endif %}
 
-<p>
+<p class="mb-4 text-sm text-slate-400">
   {{ total }} pending file(s).
   {% if total > files|length %}Showing the first {{ files|length }}.{% endif %}
 </p>
 
 {% if files %}
 <form method="post" action="/import">
-  <table>
-    <thead>
-      <tr>
-        <th></th>
-        <th>File</th>
-        <th>Artist</th>
-        <th>Title</th>
-        <th>Album</th>
-        <th>Year</th>
-        <th>Length</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for file in files %}
-      {% set tags = file.tags or {} %}
-      <tr>
-        <td><input type="checkbox" name="file_ids" value="{{ file._id }}" checked></td>
-        <td>{{ file.filename }}</td>
-        <td>{{ tags.get("artist") or "" }}</td>
-        <td>{{ tags.get("title") or "" }}</td>
-        <td>{{ tags.get("album") or "" }}</td>
-        <td>{{ tags.get("year") or "" }}</td>
-        <td>{{ "%.0f s"|format(file.duration) if file.duration else "" }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th></th>
+            <th>File</th>
+            <th>Artist</th>
+            <th>Title</th>
+            <th>Album</th>
+            <th>Year</th>
+            <th>Length</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for file in files %}
+          {% set tags = file.tags or {} %}
+          <tr>
+            <td><input type="checkbox" name="file_ids" value="{{ file._id }}" checked class="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-indigo-500"></td>
+            <td class="break-all font-mono text-xs text-slate-400">{{ file.filename }}</td>
+            <td>{{ tags.get("artist") or "" }}</td>
+            <td>{{ tags.get("title") or "" }}</td>
+            <td>{{ tags.get("album") or "" }}</td>
+            <td>{{ tags.get("year") or "" }}</td>
+            <td class="whitespace-nowrap">{{ "%.0f s"|format(file.duration) if file.duration else "" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
 
-  <div class="row">
-    <label>
+  <div class="card mt-4 flex flex-wrap items-end gap-4 p-4">
+    <label class="label">
       Originals
-      <select name="original_policy">
+      <select name="original_policy" class="field">
         <option value="trash" selected>Move to trash</option>
         <option value="keep">Keep</option>
         <option value="delete">Delete permanently</option>
       </select>
     </label>
-    <label><input type="checkbox" name="dry_run"> Dry run</label>
-    <button type="submit">Import selected</button>
+    <label class="flex items-center gap-2 pb-2 text-sm text-slate-300">
+      <input type="checkbox" name="dry_run" class="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-indigo-500"> Dry run
+    </label>
+    <button type="submit" class="btn btn-primary">Import selected</button>
   </div>
 </form>
 {% else %}
-<p>No pending files. <a href="/scan">Scan a folder</a> first.</p>
+<div class="card px-6 py-10 text-center text-sm text-slate-400">
+  No pending files. <a href="/scan">Scan a folder</a> first.
+</div>
 {% endif %}
 {% endblock %}

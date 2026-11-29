@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Playlists - Music Catalog{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-2xl font-semibold tracking-tight text-white">Playlists</h1>
+  <p class="mt-1 text-sm text-slate-400">Build playlists from the library and export them with their files.</p>
+</div>
+
+{% if error %}<p class="error mb-4">{{ error }}</p>{% endif %}
+
+<form method="post" action="/playlists" class="card mb-6 flex flex-wrap items-end gap-3 p-4">
+  <label class="label flex-1">
+    New playlist
+    <input class="field w-full" name="name" placeholder="Late night" required>
+  </label>
+  <button type="submit" class="btn btn-primary">Create playlist</button>
+</form>
+
+{% if playlists %}
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  {% for playlist in playlists %}
+  <a href="/playlists/{{ playlist._id }}" class="card block p-5 transition hover:border-indigo-500/60 hover:bg-slate-900">
+    <h2 class="text-lg font-semibold text-white">{{ playlist.name }}</h2>
+    <p class="mt-1 text-sm text-slate-400">{{ playlist.track_count }} track(s)</p>
+    <p class="mt-4 text-xs text-slate-500">
+      Updated {{ playlist.updated_at.strftime("%Y-%m-%d %H:%M") if playlist.updated_at else "" }}
+    </p>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card px-6 py-12 text-center">
+  <p class="text-slate-300">No playlists yet.</p>
+  <p class="mt-1 text-sm text-slate-500">Create one above, then add tracks from the search on its page.</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Export - Music Catalog{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <a href="/playlists/{{ result.playlist_id }}" class="text-sm">Back to playlist</a>
+  <h1 class="mt-2 text-2xl font-semibold tracking-tight text-white">Export complete</h1>
+  <p class="mt-1 text-sm text-slate-400">{{ result.playlist_name }}</p>
+</div>
+
+<section class="card mb-6 p-5">
+  <dl class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Folder</dt>
+      <dd class="mt-1 break-all font-mono text-xs text-slate-300">{{ result.target }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Playlist file</dt>
+      <dd class="mt-1 break-all font-mono text-xs text-slate-300">{{ result.m3u8 }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Copied</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ result.copied|length }} file(s)</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Missing</dt>
+      <dd class="mt-1 text-sm text-slate-200">{{ result.missing|length }}</dd>
+    </div>
+  </dl>
+</section>
+
+{% if result.missing %}
+<section class="card mb-6 border-amber-500/40 p-5">
+  <h2 class="text-sm font-semibold text-amber-200">Missing tracks</h2>
+  <ul class="mt-3 space-y-1 text-sm text-slate-300">
+    {% for item in result.missing %}
+    <li>{{ item }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if result.copied %}
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Copied file</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for filename in result.copied %}
+        <tr>
+          <td class="break-all font-mono text-xs text-slate-300">{{ filename }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

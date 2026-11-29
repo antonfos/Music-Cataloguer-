@@ -110,7 +110,7 @@ def test_track_detail_reports_a_missing_file(client, settings, db):
 
     assert response.status_code == 200
     assert "missing from the repository" in response.text
-    assert "Play" not in response.text
+    assert 'data-track-index="0"' not in response.text
 
 
 def test_delete_track_keeps_the_file_and_redirects(client, settings, db):

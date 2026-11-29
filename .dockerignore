@@ -10,6 +10,7 @@ __pycache__
 .mypy_cache
 music
 backups
+node_modules
 Docs
 bin
 tests

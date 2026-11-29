@@ -2,8 +2,8 @@
 
 ## Purpose    
 
-The misic folder has multiple folders with MP3 and FLAC music files, there are lots of duplicates using up the disk space. The purpose of this app is to :   
-User to specify the folder to search.
+The music folder has multiple folders with MP3 and FLAC music files, there are lots of duplicates using up the disk space. The purpose of this app is to :   
+User to specify any folder the app can access to search.
 
 1. Catalog all the files in a searchable database (Mongodb). Title, Artist, Album, Year, genre, length, location
 2. Standardise the format to MP3 if possible => 192Kbps 
@@ -15,7 +15,8 @@ User to specify the folder to search.
 
 ## Requirements    
 
-- Read through all folders extract the tracks, clean up the tag 
+- Read through all folders extract the tracks, clean up the tag
+- Allow the user to scan any local folder path the app can read, not only the configured music root. Inside Docker, the folder must be bind-mounted into the container
 - check if the song already exists in the database, if not add to the database
 - Great a new folder in the repoitory for each artist
 - Add all songs for the artist to the artist folder

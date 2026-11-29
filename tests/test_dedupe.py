@@ -61,8 +61,9 @@ def add_file(
     status="duplicate",
     tags=None,
     resolution=None,
+    path=None,
 ):
-    path = settings.music_root / "inbox" / name
+    path = path or settings.music_root / "inbox" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"y" * size)
     now = datetime.now(UTC)
@@ -199,6 +200,17 @@ def test_move_uses_a_unique_name(settings, db):
 
     assert existing.exists()
     assert (settings.duplicates_dir / "inbox" / "copy (2).flac").exists()
+
+
+def test_move_duplicates_from_outside_music_root(settings, db):
+    add_track(settings, db)
+    outside = settings.music_root.parent / "elsewhere" / "copy.flac"
+    add_file(settings, db, path=outside)
+
+    resolve_group(settings, db, "fp", "move")
+
+    assert not outside.exists()
+    assert (settings.duplicates_dir / "external" / "copy.flac").exists()
 
 
 def test_trash_moves_duplicates_to_trash(settings, db):

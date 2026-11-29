@@ -1,30 +1,44 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="h-full">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Music Catalog{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
   {% block head %}{% endblock %}
 </head>
-<body>
-  <header>
-    <strong><a href="/library">Music Catalog</a></strong>
-    <nav><a href="/library">Library</a> <a href="/scan">Scan</a> <a href="/import">Import</a> <a href="/duplicates">Duplicates</a></nav>
+<body class="min-h-full bg-slate-950 pb-28 text-slate-100">
+  {% set path = request.url.path %}
+  <header class="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/85 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+      <a href="/library" class="flex items-center gap-2 text-base font-semibold text-white hover:text-white">
+        <span class="grid h-8 w-8 place-items-center rounded-lg bg-indigo-500 text-xs font-bold tracking-wide text-white">MC</span>
+        Music Catalog
+      </a>
+      <nav class="flex flex-wrap items-center gap-1">
+        <a href="/library" class="nav-link {% if path.startswith('/library') or path.startswith('/tracks') %}nav-link-active{% endif %}">Library</a>
+        <a href="/playlists" class="nav-link {% if path.startswith('/playlists') %}nav-link-active{% endif %}">Playlists</a>
+        <a href="/scan" class="nav-link {% if path.startswith('/scan') %}nav-link-active{% endif %}">Scan</a>
+        <a href="/import" class="nav-link {% if path.startswith('/import') %}nav-link-active{% endif %}">Import</a>
+        <a href="/duplicates" class="nav-link {% if path.startswith('/duplicates') %}nav-link-active{% endif %}">Duplicates</a>
+      </nav>
+    </div>
   </header>
-  <main>
+  <main class="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
     {% block content %}{% endblock %}
   </main>
-  <div id="player" class="player" hidden>
-    <div class="player-info">
-      <strong id="player-title"></strong>
-      <span id="player-artist"></span>
-    </div>
-    <div class="player-controls">
-      <button type="button" id="player-prev">Prev</button>
-      <audio id="player-audio" controls preload="metadata"></audio>
-      <button type="button" id="player-next">Next</button>
-      <span id="player-position" class="hint"></span>
+  <div id="player" class="fixed inset-x-0 bottom-0 z-30 hidden border-t border-slate-800 bg-slate-900/95 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2 sm:px-6">
+      <div class="min-w-0 flex-1">
+        <p id="player-title" class="truncate text-sm font-semibold text-white"></p>
+        <p id="player-artist" class="truncate text-xs text-slate-400"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" id="player-prev" class="btn btn-sm">Prev</button>
+        <audio id="player-audio" controls preload="metadata" class="h-9 w-[min(38rem,50vw)]"></audio>
+        <button type="button" id="player-next" class="btn btn-sm">Next</button>
+        <span id="player-position" class="hint whitespace-nowrap"></span>
+      </div>
     </div>
   </div>
   <script src="{{ url_for('static', path='player.js') }}"></script>

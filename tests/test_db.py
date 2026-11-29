@@ -1,3 +1,5 @@
+import pytest
+
 from app.db import ensure_indexes
 
 
@@ -21,8 +23,24 @@ def test_file_and_playlist_indexes(db):
     assert "status_1" in db.files.index_information()
     assert "scan_id_1" in db.files.index_information()
     assert "started_at_-1" in db.scans.index_information()
-    assert "name_1" in db.playlists.index_information()
+    assert db.playlists.index_information()["name_1"]["unique"] is True
     assert "updated_at_-1" in db.playlists.index_information()
+
+
+def test_ensure_indexes_upgrades_a_non_unique_playlist_name_index(db):
+    db.playlists.create_index("name")
+
+    ensure_indexes(db)
+
+    assert db.playlists.index_information()["name_1"]["unique"] is True
+
+
+def test_ensure_indexes_refuses_duplicate_playlist_names(db):
+    db.playlists.create_index("name")
+    db.playlists.insert_many([{"name": "Same"}, {"name": "Same"}])
+
+    with pytest.raises(RuntimeError, match="duplicate names"):
+        ensure_indexes(db)
 
 
 def test_ensure_indexes_is_idempotent(db):

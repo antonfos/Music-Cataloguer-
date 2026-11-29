@@ -23,7 +23,25 @@ from app.config import Settings, get_settings
 from app.db import create_client, ensure_indexes, ping
 from app.dedupe import RESOLUTION_ACTIONS, find_duplicate_groups, resolve_group
 from app.library import ORIGINAL_POLICIES, import_files
-from app.scan import create_scan, scan_folder, validate_scan_root
+from app.normalise import sanitise_component
+from app.playlists import (
+    PlaylistNameError,
+    add_tracks,
+    create_playlist,
+    delete_playlist,
+    export_playlist,
+    get_playlist,
+    list_playlists,
+    playlist_tracks,
+    rename_playlist,
+)
+from app.playlists import (
+    move_track as move_playlist_track,
+)
+from app.playlists import (
+    remove_track as remove_playlist_track,
+)
+from app.scan import create_scan, excluded_dirs, scan_folder, validate_scan_root
 from app.web.streaming import file_chunks, parse_range
 
 log = logging.getLogger(__name__)
@@ -78,6 +96,34 @@ def _track_page(request: Request, track: dict, error: str | None = None, status_
             "exists": Path(track["path"]).is_file(),
             "queue": _queue([track]),
             "error": error,
+        },
+        status_code=status_code,
+    )
+
+
+def _playlist_page(
+    request: Request,
+    db,
+    playlist: dict,
+    q: str = "",
+    error: str | None = None,
+    status_code: int = 200,
+):
+    tracks, missing = playlist_tracks(db, playlist)
+    results = search_tracks(db, q=q, page_size=25) if q.strip() else None
+    return templates.TemplateResponse(
+        request,
+        "playlist.html",
+        {
+            "playlist": playlist,
+            "tracks": tracks,
+            "missing": missing,
+            "queue": _queue(tracks),
+            "q": q,
+            "results": results,
+            "error": error,
+            "default_target": sanitise_component(playlist["name"]),
+            "exports_root": request.app.state.settings.exports_dir,
         },
         status_code=status_code,
     )
@@ -165,6 +211,10 @@ def create_app(
             {
                 "scans": _recent_scans(request.app.state.db),
                 "music_root": str(settings.music_root),
+                "default_root": str(settings.default_scan_root.expanduser()),
+                "library_dir": (
+                    str(settings.music_library.expanduser()) if settings.music_library else None
+                ),
                 "root": None,
                 "error": None,
             },
@@ -183,6 +233,12 @@ def create_app(
                 {
                     "scans": _recent_scans(db),
                     "music_root": str(settings.music_root),
+                    "default_root": str(settings.default_scan_root.expanduser()),
+                    "library_dir": (
+                        str(settings.music_library.expanduser())
+                        if settings.music_library
+                        else None
+                    ),
                     "root": root,
                     "error": str(exc),
                 },
@@ -196,6 +252,45 @@ def create_app(
             daemon=True,
         ).start()
         return RedirectResponse(f"/scan/{scan_id}", status_code=303)
+
+    @app.get("/scan/browse")
+    def browse_folders(request: Request, path: str = ""):
+        settings = request.app.state.settings
+        root = Path(path).expanduser() if path.strip() else settings.default_scan_root
+        root = root.resolve()
+
+        if not root.is_dir():
+            return JSONResponse({"error": f"not a directory: {root}"}, status_code=400)
+
+        try:
+            entries = sorted(root.iterdir(), key=lambda entry: entry.name.lower())
+        except OSError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+        excluded = excluded_dirs(settings)
+        directories = []
+        for entry in entries:
+            try:
+                if not entry.is_dir():
+                    continue
+                resolved = entry.resolve()
+            except OSError:
+                continue
+            if resolved in excluded:
+                continue
+            directories.append({"name": entry.name, "path": str(resolved)})
+
+        parent = root.parent
+        library = settings.music_library
+        return JSONResponse(
+            {
+                "path": str(root),
+                "parent": str(parent) if parent != root else None,
+                "root": str(settings.music_root.expanduser().resolve()),
+                "library": str(library.expanduser().resolve()) if library else None,
+                "directories": directories,
+            }
+        )
 
     @app.get("/scan/{scan_id}")
     def scan_detail(request: Request, scan_id: str):
@@ -418,6 +513,128 @@ def create_app(
                 "Content-Range": f"bytes {start}-{end}/{size}",
                 "Content-Length": str(end - start + 1),
             },
+        )
+
+    @app.get("/playlists")
+    def playlists_page(request: Request, error: str | None = None):
+        playlists = list_playlists(request.app.state.db)
+        return templates.TemplateResponse(
+            request,
+            "playlists.html",
+            {"playlists": playlists, "error": error},
+        )
+
+    @app.post("/playlists")
+    def create_playlist_route(request: Request, name: str = Form("")):
+        db = request.app.state.db
+        try:
+            playlist_id = create_playlist(db, name)
+        except PlaylistNameError as exc:
+            return templates.TemplateResponse(
+                request,
+                "playlists.html",
+                {"playlists": list_playlists(db), "error": str(exc)},
+                status_code=400,
+            )
+        return RedirectResponse(f"/playlists/{playlist_id}", status_code=303)
+
+    @app.get("/playlists/{playlist_id}")
+    def playlist_detail(request: Request, playlist_id: str, q: str = ""):
+        db = request.app.state.db
+        playlist = get_playlist(db, _object_id(playlist_id))
+        if playlist is None:
+            raise HTTPException(status_code=404)
+        return _playlist_page(request, db, playlist, q=q)
+
+    @app.post("/playlists/{playlist_id}/rename")
+    def rename_playlist_route(request: Request, playlist_id: str, name: str = Form("")):
+        db = request.app.state.db
+        oid = _object_id(playlist_id)
+        try:
+            rename_playlist(db, oid, name)
+        except LookupError:
+            raise HTTPException(status_code=404)
+        except PlaylistNameError as exc:
+            playlist = get_playlist(db, oid)
+            return _playlist_page(request, db, playlist, error=str(exc), status_code=400)
+        return RedirectResponse(f"/playlists/{oid}", status_code=303)
+
+    @app.post("/playlists/{playlist_id}/delete")
+    def delete_playlist_route(request: Request, playlist_id: str):
+        try:
+            delete_playlist(request.app.state.db, _object_id(playlist_id))
+        except LookupError:
+            raise HTTPException(status_code=404)
+        return RedirectResponse("/playlists", status_code=303)
+
+    @app.post("/playlists/{playlist_id}/tracks")
+    def add_playlist_tracks(
+        request: Request,
+        playlist_id: str,
+        track_ids: list[str] = Form(default_factory=list),
+    ):
+        db = request.app.state.db
+        oid = _object_id(playlist_id)
+        if get_playlist(db, oid) is None:
+            raise HTTPException(status_code=404)
+
+        ids = []
+        for raw in track_ids:
+            try:
+                ids.append(ObjectId(raw))
+            except (InvalidId, TypeError):
+                continue
+        add_tracks(db, oid, ids)
+        return RedirectResponse(f"/playlists/{oid}", status_code=303)
+
+    @app.post("/playlists/{playlist_id}/tracks/{track_id}/remove")
+    def remove_playlist_track_route(request: Request, playlist_id: str, track_id: str):
+        db = request.app.state.db
+        oid = _object_id(playlist_id)
+        try:
+            remove_playlist_track(db, oid, _object_id(track_id))
+        except LookupError:
+            raise HTTPException(status_code=404)
+        return RedirectResponse(f"/playlists/{oid}", status_code=303)
+
+    @app.post("/playlists/{playlist_id}/tracks/{track_id}/move")
+    def move_playlist_track_route(
+        request: Request,
+        playlist_id: str,
+        track_id: str,
+        direction: str = Form(""),
+    ):
+        db = request.app.state.db
+        oid = _object_id(playlist_id)
+        try:
+            move_playlist_track(db, oid, _object_id(track_id), direction)
+        except LookupError:
+            raise HTTPException(status_code=404)
+        except ValueError:
+            raise HTTPException(status_code=400)
+        return RedirectResponse(f"/playlists/{oid}", status_code=303)
+
+    @app.post("/playlists/{playlist_id}/export")
+    def export_playlist_route(
+        request: Request,
+        playlist_id: str,
+        target: str = Form(""),
+    ):
+        db = request.app.state.db
+        oid = _object_id(playlist_id)
+        playlist = get_playlist(db, oid)
+        if playlist is None:
+            raise HTTPException(status_code=404)
+
+        try:
+            result = export_playlist(request.app.state.settings, db, oid, target)
+        except ValueError as exc:
+            return _playlist_page(request, db, playlist, error=str(exc), status_code=400)
+
+        return templates.TemplateResponse(
+            request,
+            "export_results.html",
+            {"result": result},
         )
 
     return app

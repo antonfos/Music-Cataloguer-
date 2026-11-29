@@ -26,5 +26,10 @@ def ensure_indexes(db: Database) -> None:
 
     db.scans.create_index([("started_at", DESCENDING)])
 
-    db.playlists.create_index("name")
+    name_index = db.playlists.index_information().get("name_1")
+    if name_index is not None and not name_index.get("unique"):
+        if db.playlists.count_documents({}) != len(db.playlists.distinct("name")):
+            raise RuntimeError("cannot make playlist names unique: duplicate names exist")
+        db.playlists.drop_index("name_1")
+    db.playlists.create_index("name", unique=True)
     db.playlists.create_index([("updated_at", DESCENDING)])

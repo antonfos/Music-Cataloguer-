@@ -1,74 +1,85 @@
 {% extends "base.html" %}
 {% block title %}Duplicates - Music Catalog{% endblock %}
 {% block content %}
-<h1>Duplicate groups</h1>
+<div class="mb-6">
+  <h1 class="text-2xl font-semibold tracking-tight text-white">Duplicate groups</h1>
+  <p class="mt-1 text-sm text-slate-400">Recordings that share a fingerprint across your files.</p>
+</div>
 
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if error %}<p class="error mb-4">{{ error }}</p>{% endif %}
 
 {% if groups %}
-<p>{{ groups|length }} group(s), {{ total_bytes|filesize }} in duplicate copies.</p>
+<p class="mb-4 text-sm text-slate-400">{{ groups|length }} group(s), {{ total_bytes|filesize }} in duplicate copies.</p>
 
-{% for group in groups %}
-<section class="group">
-  <h2>{{ group.artist }} - {{ group.title }}</h2>
-  <p class="hint">
-    {% if group.album %}{{ group.album }}{% endif %}
-    {% if group.year %} ({{ group.year }}){% endif %}
-    | {{ group.duplicates|length }} duplicate(s), {{ group.wasted_bytes|filesize }}
-  </p>
+<div class="space-y-6">
+  {% for group in groups %}
+  <section class="card overflow-hidden">
+    <div class="border-b border-slate-800 px-4 py-3">
+      <h2 class="text-lg font-semibold text-white">{{ group.artist }} - {{ group.title }}</h2>
+      <p class="hint mt-1">
+        {% if group.album %}{{ group.album }}{% endif %}
+        {% if group.year %} ({{ group.year }}){% endif %}
+        | {{ group.duplicates|length }} duplicate(s), {{ group.wasted_bytes|filesize }}
+      </p>
+    </div>
 
-  <table>
-    <thead>
-      <tr>
-        <th>Role</th>
-        <th>File</th>
-        <th>Format</th>
-        <th>Size</th>
-        <th>Bitrate</th>
-        <th>Status</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>Keep</td>
-        <td>{{ group.keeper.path }}</td>
-        <td>{{ group.keeper.format }}</td>
-        <td>{{ group.keeper.size|filesize }}</td>
-        <td>{% if group.keeper.bitrate %}{{ group.keeper.bitrate }} kbps{% endif %}</td>
-        <td>{{ "repository copy" if group.keeper.kind == "track" else group.keeper.status }}</td>
-      </tr>
-      {% for copy in group.duplicates %}
-      <tr>
-        <td>Duplicate</td>
-        <td>{{ copy.path }}</td>
-        <td>{{ copy.format }}</td>
-        <td>{{ copy.size|filesize }}</td>
-        <td>{% if copy.bitrate %}{{ copy.bitrate }} kbps{% endif %}</td>
-        <td>{{ copy.status }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Role</th>
+            <th>File</th>
+            <th>Format</th>
+            <th>Size</th>
+            <th>Bitrate</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge bg-emerald-500/15 text-emerald-300">Keep</span></td>
+            <td class="break-all font-mono text-xs text-slate-400">{{ group.keeper.path }}</td>
+            <td>{{ group.keeper.format }}</td>
+            <td class="whitespace-nowrap">{{ group.keeper.size|filesize }}</td>
+            <td class="whitespace-nowrap">{% if group.keeper.bitrate %}{{ group.keeper.bitrate }} kbps{% endif %}</td>
+            <td>{{ "repository copy" if group.keeper.kind == "track" else group.keeper.status }}</td>
+          </tr>
+          {% for copy in group.duplicates %}
+          <tr>
+            <td><span class="badge bg-sky-500/15 text-sky-300">Duplicate</span></td>
+            <td class="break-all font-mono text-xs text-slate-400">{{ copy.path }}</td>
+            <td>{{ copy.format }}</td>
+            <td class="whitespace-nowrap">{{ copy.size|filesize }}</td>
+            <td class="whitespace-nowrap">{% if copy.bitrate %}{{ copy.bitrate }} kbps{% endif %}</td>
+            <td>{{ copy.status }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
 
-  <form method="post" action="/duplicates/resolve">
-    <input type="hidden" name="fingerprint" value="{{ group.fingerprint }}">
-    <div class="row">
-      <label>
+    <form method="post" action="/duplicates/resolve" class="flex flex-wrap items-end gap-4 border-t border-slate-800 p-4">
+      <input type="hidden" name="fingerprint" value="{{ group.fingerprint }}">
+      <label class="label">
         Action
-        <select name="action">
+        <select name="action" class="field">
           <option value="keep">Keep all copies</option>
           <option value="move" selected>Move duplicates to folder</option>
           <option value="trash">Move duplicates to trash</option>
           <option value="delete">Delete duplicates permanently</option>
         </select>
       </label>
-      <label><input type="checkbox" name="dry_run"> Dry run</label>
-      <button type="submit">Apply</button>
-    </div>
-  </form>
-</section>
-{% endfor %}
+      <label class="flex items-center gap-2 pb-2 text-sm text-slate-300">
+        <input type="checkbox" name="dry_run" class="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-indigo-500"> Dry run
+      </label>
+      <button type="submit" class="btn btn-primary">Apply</button>
+    </form>
+  </section>
+  {% endfor %}
+</div>
 {% else %}
-<p>No duplicate groups. <a href="/import">Import pending files</a> first.</p>
+<div class="card px-6 py-10 text-center text-sm text-slate-400">
+  No duplicate groups. <a href="/import">Import pending files</a> first.
+</div>
 {% endif %}
 {% endblock %}
