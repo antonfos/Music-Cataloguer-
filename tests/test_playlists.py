@@ -152,6 +152,21 @@ def test_remove_track(settings, db):
         remove_track(db, ObjectId(), two)
 
 
+def test_remove_absent_track_is_false_even_when_updated_at_changes(
+    settings, db, monkeypatch
+):
+    playlist_id = create_playlist(db, "Mix")
+    one = add_track(settings, db, "One")
+    add_tracks(db, playlist_id, [one])
+    assert remove_track(db, playlist_id, one) is True
+
+    later = datetime(2030, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr("app.playlists.utcnow", lambda: later)
+
+    assert remove_track(db, playlist_id, one) is False
+    assert get_playlist(db, playlist_id)["track_ids"] == []
+
+
 def test_move_track_up_and_down(settings, db):
     playlist_id = create_playlist(db, "Mix")
     one = add_track(settings, db, "One")

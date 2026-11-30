@@ -1,12 +1,12 @@
 # Development Plan
 
-Status: agreed, ready to implement. Scope is defined by `AGENT.md`.
+Status: complete (2026-11-30). All phases are implemented and tested.
 
 ## Resolved decisions
 
 | # | Topic | Decision | Why |
 |---|-------|----------|-----|
-| 1 | User interface | Local web app: FastAPI + Jinja2 + HTMX, HTML5 audio | Fastest to build and test; browser gives playback for free |
+| 1 | User interface | Local web app: FastAPI + Jinja2 + plain HTML forms, HTML5 audio | Fastest to build and test; browser gives playback for free |
 | 2 | Duplicate detection | Chromaprint audio fingerprint (`fpcalc`) stored in Mongo | Catches the same recording across formats, bitrates and bad tags |
 | 3 | Tag source | Clean and normalise existing tags only; no online lookup | Deterministic, no network dependency or match errors |
 | 4 | Transcoding | Non-MP3 (FLAC etc.) transcoded to MP3 192 kbps; existing MP3 files are copied without re-encoding | Avoids lossy-to-lossy re-encoding; keeps repository uniform |
@@ -89,7 +89,7 @@ External binaries: `ffmpeg` and `fpcalc` (chromaprint). The app checks both at s
 4. Duplicate review groups files and tracks by fingerprint. The repository track is always kept; per group the user keeps all copies, moves the extras to `duplicates/`, moves them to `trash/`, or deletes them. The decision is recorded so the group is not shown again.
 5. Library and player read from `tracks`. Search and exact filters select a page of 50 tracks; the player streams each track through a range-capable endpoint and keeps its queue and position in browser storage.
 6. A scan root can be any directory the app can read. Files outside `MUSIC_ROOT` import normally; when their originals are trashed or moved as duplicates, they are stored under `trash/external/` or `duplicates/external/` with collision-safe names.
-6. Playlists store track references only. Export writes `.m3u8` plus copies of the tracks.
+7. Playlists store track references only. Export writes `.m3u8` plus copies of the tracks.
 
 ## Deployment
 
@@ -217,14 +217,24 @@ Status: complete (2026-11-30). 188 tests pass locally and in the dev image.
 - Tests: raw comparison tolerance, length and empty guards, transcode similarity, changed-source rejection, and the import error display.
 
 ### Phase 6 - Hardening and documentation
-- End-to-end test: scan fixtures, import, dedupe, playlist export.
-- README with setup, binaries, run instructions, safety notes.
-- Final pass against `AGENT.md` requirements.
+Status: complete (2026-11-30). 190 tests pass locally and in the dev image.
+- End-to-end test (`tests/test_end_to_end.py`) drives the web routes with real audio: scan three fixtures, import two and detect the third as a duplicate, resolve the duplicate to trash, create a playlist, add tracks in order, export it, and verify the copied files, `.m3u8` order and library search.
+- README covers requirements and required binaries, configuration, setup, dev and prod runs, scanning, importing, duplicates, library, playlists, CSS, maintenance, safety and testing.
+- Corrected documentation drift: the UI uses plain forms rather than HTMX, and the data-flow numbering was fixed.
+- Hardened playlist track removal. `remove_track` used `modified_count`, which also counted the `updated_at` change, so removing an absent track could randomly report success. It now checks membership before updating, with a regression test that forces a later timestamp.
+- Final pass against `AGENT.md`:
+  - Catalog: title, artist, album, year, genre, duration and location are stored; any readable folder can be scanned.
+  - Duplicates: checked by fingerprint before adding, and resolved by keep, move, trash or delete without removing the repository track.
+  - Normalisation: artist folders, `Artist - Title.mp3` names, clean tags, comments cleared, FLAC transcoded to MP3 192 kbps. Existing MP3s are copied without lossy re-encoding, per decision 4.
+  - Originals: keep, trash or delete, with a dry run and verification before removal.
+  - Playback and playlists: browser player, ordered playlists, and `.m3u8` export with copies.
+  - Tests and documentation: 190 tests, schema maintained, phase results recorded here.
 
 ## Testing strategy
 
 - `pytest`; `mongomock` for unit tests so no Mongo server is needed.
 - Integration tests use real `ffmpeg` and `fpcalc`, generating short sine-wave fixtures at test time.
+- An end-to-end test runs scan, import, duplicate resolution and playlist export through the web routes with real audio.
 - Every phase must prove success with passing tests before moving on; results recorded in the phase summary.
 - Test database name is separate (`music_catalog_test`) when a real Mongo is used.
 - `bin/maintenance.sh test` runs the suite inside the dev image; integration tests use the external Mongo and require `ffmpeg`/`fpcalc` in the image.

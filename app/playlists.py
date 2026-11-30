@@ -124,16 +124,20 @@ def add_tracks(db: Database, playlist_id: ObjectId, track_ids: list[ObjectId]) -
 
 
 def remove_track(db: Database, playlist_id: ObjectId, track_id: ObjectId) -> bool:
-    result = db.playlists.update_one(
-        {"_id": playlist_id},
-        {
-            "$pull": {"track_ids": track_id},
-            "$set": {"updated_at": utcnow()},
-        },
-    )
-    if result.matched_count == 0:
+    playlist = get_playlist(db, playlist_id)
+    if playlist is None:
         raise LookupError(f"no playlist {playlist_id}")
-    return result.modified_count > 0
+
+    track_ids = list(playlist.get("track_ids", []))
+    if track_id not in track_ids:
+        return False
+
+    track_ids.remove(track_id)
+    db.playlists.update_one(
+        {"_id": playlist_id},
+        {"$set": {"track_ids": track_ids, "updated_at": utcnow()}},
+    )
+    return True
 
 
 def move_track(

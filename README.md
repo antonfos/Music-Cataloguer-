@@ -6,7 +6,7 @@ The collection is indexed in MongoDB, duplicates are detected by audio fingerpri
 
 ## Status
 
-Phase 5 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, import, duplicate review, a searchable library with a persistent browser player, playlists with `.m3u8` export, and a Tailwind CSS interface. Next is the final hardening and documentation pass. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
+Phase 6 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, import, duplicate review, a searchable library with a persistent browser player, playlists with `.m3u8` export, a Tailwind CSS interface, and end-to-end tests. The design is in [Docs/PLAN.md](Docs/PLAN.md) and the data model in [Docs/Schema.md](Docs/Schema.md).
 
 ## Features
 
@@ -24,11 +24,19 @@ Phase 5 complete: scanning, tag normalisation, FLAC-to-MP3 transcoding, import, 
 
 ## Stack
 
-- Python 3.12+, FastAPI, Jinja2, HTMX
+- Python 3.12+, FastAPI, Jinja2, plain HTML forms, HTML5 audio
 - MongoDB (external, not run by Docker)
 - mutagen for tags, ffmpeg for transcoding, Chromaprint (`fpcalc`) for fingerprints
 - Tailwind CSS v4, compiled to a committed stylesheet
 - Docker Compose for development and production
+
+## Requirements
+
+- Docker with Compose for the normal container workflow.
+- An external MongoDB 8 server reachable from the app container. Compose never starts a database.
+- `ffmpeg` and Chromaprint `fpcalc` for transcoding and fingerprints. Both are installed in the application image.
+- Python 3.12+ and `uv` only if you run the CLI, tests or the app directly on the host. On the host you must install `ffmpeg` and `fpcalc` yourself, for example `ffmpeg libchromaprint-tools` on Debian/Ubuntu or `ffmpeg chromaprint` with Homebrew.
+- A host folder for repository output (`./music` by default) and a readable and writable music library (`$HOME/Music` by default). Compose does not create the music library; create it or point `MUSIC_LIBRARY` at an existing folder.
 
 ## Repository layout
 
@@ -239,6 +247,6 @@ bin/maintenance.sh prune
 bin/maintenance.sh test
 ```
 
-The suite uses pytest and mongomock for unit tests. Integration tests generate short audio fixtures with ffmpeg and require `fpcalc`; both binaries are installed in the application image, and the integration tests are skipped when they are missing.
+The suite uses pytest and mongomock for unit tests. Integration tests generate short audio fixtures with ffmpeg and require `fpcalc`; both binaries are installed in the application image, and the integration tests are skipped when they are missing. The end-to-end test drives a scan, import, duplicate resolution and playlist export through the web routes.
 
 After changing templates, run `bin/build-css.sh` before `bin/maintenance.sh test` so the committed stylesheet matches the markup.
