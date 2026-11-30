@@ -17,7 +17,7 @@ Status: agreed, ready to implement. Scope is defined by `AGENT.md`.
 | 9 | Python | 3.12+, dependencies managed with `uv` / `pyproject.toml` | Current idiomatic setup |
 | 10 | Repository layout | `<repo>/<Artist>/<Artist> - <Title>.mp3`; name collisions get ` (2)`, ` (3)` | Matches requirements 4 and 20-22 |
 | 11 | Unknown metadata | Missing artist becomes `Unknown Artist`; missing title falls back to the source filename stem; missing year/genre stay empty | Nothing is invented |
-| 12 | Deletion safety | Original is deleted/trashed only after the repository copy exists and its fingerprint matches the source | Proves the copy before destructive action |
+| 12 | Deletion safety | Original is deleted/trashed only after the repository copy exists and its fingerprint matches the source; exact matches pass directly and transcodes are compared with a small bit-error tolerance | Proves the copy before destructive action without rejecting normal FLAC-to-MP3 variation |
 | 13 | Packaging | Multi-stage `Dockerfile` with `dev` (reload, test deps, source bind mount) and `prod` (slim, no reload) targets | One image definition, two run modes |
 | 14 | Orchestration | `compose.dev.yml` and `compose.prod.yml`; only the app runs in Docker | MongoDB is external as required |
 | 15 | MongoDB | External server configured by `MONGODB_URI` in `.env`; Linux containers reach a host Mongo via `host.docker.internal:host-gateway` | Keeps data outside Docker; no database container |
@@ -154,7 +154,7 @@ Status: complete (2026-11-28). 47 tests pass locally and in the dev image, inclu
 - Filename and artist-folder sanitising; collision handling with ` (2)`, ` (3)`.
 - Import one file or a batch; dry-run mode reports planned destinations without changing anything.
 - Fingerprint lookup marks files already in `tracks` as `duplicate` and skips them.
-- Original policy: keep, trash, delete; the output fingerprint must equal the source before the original is touched. Failed imports stay `pending` with an error so they can be retried.
+- Original policy: keep, trash, delete; the output fingerprint must match the source before the original is touched. Exact matches pass; transcoded audio uses a 10% bit-error tolerance and a 90% length check. Failed imports stay `pending` with an error so they can be retried.
 - Tests: tags on output, path layout, collision names, dry-run changes nothing, duplicate detection, trash/delete behaviour, fingerprint mismatch safety.
 
 ### Phase 3 - Duplicate resolution
@@ -175,7 +175,7 @@ Status: complete (2026-11-28). 104 tests pass locally and in the dev image. A re
 - Tests: search and filters, pagination and clamping, catalog removal, playlist guard, range parsing, full and partial streams, unknown tracks, real MP3 range streaming.
 
 ### Phase 5 - Playlists and export
-Status: complete (2026-11-29). 178 tests pass locally and in the dev image. Two real MP3s were scanned and imported through the dev stack against the external MongoDB; a playlist was created, tracks added, reordered and renamed, then exported. The `.m3u8` listed the reordered tracks with relative filenames, the copies were host-owned, a deleted source file was reported as missing and omitted, and the playlist was deleted. All test data was cleaned up.
+Status: complete (2026-11-29). 188 tests pass locally and in the dev image. Two real MP3s were scanned and imported through the dev stack against the external MongoDB; a playlist was created, tracks added, reordered and renamed, then exported. The `.m3u8` listed the reordered tracks with relative filenames, the copies were host-owned, a deleted source file was reported as missing and omitted, and the playlist was deleted. All test data was cleaned up.
 - Playlist list, create, detail, rename and delete; unique names enforced by a unique index.
 - Add and remove tracks, move them up and down, and list tracks that were removed from the catalog.
 - Export to a folder under `/music/exports`, with collision-safe copies, an ordered `.m3u8` using relative filenames, and reporting for missing files and removed tracks.
@@ -192,19 +192,29 @@ Status: complete (2026-11-29). A real MP3 in `/tmp/outside-scan`, outside `/musi
 - Both stacks mount the host music library at the same path (`MUSIC_LIBRARY`, default `$HOME/Music`). The scan page defaults there and the picker has a Music library shortcut; the mount is read-write so trash and delete keep working. A headless Chrome run opened the picker, listed `/home/antonf/Music`, navigated into a subfolder and filled the selected path into the scan field.
 
 ### Import progress
-Status: complete (2026-11-29). 178 tests pass locally and in the dev image.
+Status: complete (2026-11-29). 188 tests pass locally and in the dev image.
 - Submitting the import form creates an `imports` job and redirects to `/import/<id>` instead of blocking on the request.
 - The progress page shows `processed / total`, a progress bar, and an error if the job fails; it refreshes every 2 seconds while running and redirects to the results when complete.
 - `import_files` accepts an `on_progress` callback, which the job uses to record each result as soon as it finishes.
 - Tests: callback ordering, job creation and redirect, progress counts and refresh markup, completion redirect, error display, unknown job.
 
 ### Bug fix - library filters
-Status: complete (2026-11-29). 178 tests pass locally and in the dev image.
+Status: complete (2026-11-29). 188 tests pass locally and in the dev image.
 - The filter form submitted empty selects, including `year=`, which FastAPI rejected as a 422 JSON error. Empty values are now accepted and treated as no filter.
 - Artist, album, genre and year selects submit the form automatically, so choosing a value filters the list immediately.
 - An invalid year renders an inline message instead of a JSON error.
 - Tests cover each filter, combined filters, empty form values, invalid years and the auto-submit markup.
 - Verified in the running app: selecting artist, album, genre and year each narrowed the library to one matching track, text search returned the track without a JSON error, and Clear restored the full list.
+
+### Bug fix - import fingerprint verification
+Status: complete (2026-11-30). 188 tests pass locally and in the dev image.
+- The 33 pending files were failures from 16 Carpenters and 17 Vangelis FLACs, all with `fingerprint does not match the source`.
+- Reproduction showed the source and transcoded MP3 raw fingerprints differed by 0.22% of bits, not a different recording. The exact encoded-string check was too strict.
+- Verification now keeps the exact check fast path, then falls back to raw Chromaprint comparison with a 10% bit-error limit and a 90% length ratio. It also rejects a source whose fingerprint no longer matches the scan.
+- The import page now shows the stored error per file and a count of previously failed files, so pending failures are not mistaken for processed files.
+- Retested with the real failing `Vangelis - Pour Melia.flac`: it imported successfully and the test copy was cleaned up.
+- Retried all 33 pending files with originals kept: 33 imported, 0 duplicate, 0 error, 0 planned. `pending` is now 0, and every original FLAC remains in place.
+- Tests: raw comparison tolerance, length and empty guards, transcode similarity, changed-source rejection, and the import error display.
 
 ### Phase 6 - Hardening and documentation
 - End-to-end test: scan fixtures, import, dedupe, playlist export.

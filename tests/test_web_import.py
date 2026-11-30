@@ -65,6 +65,20 @@ def test_import_page_lists_pending_files(client, settings, db):
     assert "Import selected" in response.text
 
 
+def test_import_page_shows_previous_errors(client, settings, db):
+    file_id = add_pending(settings, db)
+    db.files.update_one(
+        {"_id": file_id},
+        {"$set": {"error": "fingerprint does not match the source"}},
+    )
+
+    response = client.get("/import")
+
+    assert response.status_code == 200
+    assert "failed a previous import" in response.text
+    assert "fingerprint does not match the source" in response.text
+
+
 def test_import_requires_a_selection(client):
     response = client.post("/import", data={"original_policy": "trash"})
 

@@ -164,7 +164,7 @@ Playlist export is a filesystem operation, not a collection. It resolves the tar
 ## Lifecycle
 
 1. Scan creates a `scans` document and `files` documents with status `pending`.
-2. Import creates an `imports` job, then creates a `tracks` document only after the output codec, bitrate and fingerprint are verified, and sets `files.status = imported`, `files.track_id` and clears `error`. The job records each result so the progress page can show `processed / total`.
+2. Import creates an `imports` job, then creates a `tracks` document only after the output codec, bitrate and fingerprint are verified, and sets `files.status = imported`, `files.track_id` and clears `error`. The exact fingerprint is accepted directly; transcoded audio is compared with a small bit-error tolerance. The job records each result so the progress page can show `processed / total`.
 3. A failed import leaves `files.status = pending` with `error`, so the next import retries it.
 4. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
 5. Duplicate resolution keeps the repository track and applies one decision to every extra copy: `kept` leaves the file in place, `moved` moves it to `duplicates/`, `trashed` moves it to `trash/`, `deleted` removes it. The file gets `resolution` and `resolved_at`; moved or deleted copies also get status `skipped`.

@@ -164,7 +164,17 @@ def test_delete_removes_original(settings, db, fake_binaries):
 
 def test_fingerprint_mismatch_keeps_original(settings, db, fake_binaries, monkeypatch):
     file_id = add_file(settings, db)
-    monkeypatch.setattr("app.library.fingerprint", lambda path: "different")
+
+    def encoded(path):
+        return "fp" if path.suffix == ".flac" else "different"
+
+    monkeypatch.setattr("app.library.fingerprint", encoded)
+    monkeypatch.setattr(
+        "app.library.raw_fingerprint",
+        lambda path: (
+            [0, 0] if path.suffix == ".flac" else [0xFFFFFFFF, 0xFFFFFFFF]
+        ),
+    )
 
     result = import_files(settings, db, [file_id], original_policy="delete")[0]
 
@@ -174,6 +184,48 @@ def test_fingerprint_mismatch_keeps_original(settings, db, fake_binaries, monkey
     assert db.tracks.count_documents({}) == 0
     assert db.files.find_one({"_id": file_id})["status"] == "pending"
     assert not list(settings.repo_dir.rglob("*.mp3"))
+
+
+def test_fingerprint_similarity_allows_transcode_variation(
+    settings, db, fake_binaries, monkeypatch
+):
+    file_id = add_file(settings, db)
+
+    def encoded(path):
+        return "fp" if path.suffix == ".flac" else "different"
+
+    monkeypatch.setattr("app.library.fingerprint", encoded)
+    monkeypatch.setattr(
+        "app.library.raw_fingerprint",
+        lambda path: (
+            [0b0000, 0b1111]
+            if path.suffix == ".flac"
+            else [0b0001, 0b1110]
+        ),
+    )
+
+    result = import_files(settings, db, [file_id], original_policy="keep")[0]
+
+    assert result.status == "imported"
+    assert db.tracks.count_documents({}) == 1
+
+
+def test_changed_source_since_scan_is_rejected(
+    settings, db, fake_binaries, monkeypatch
+):
+    file_id = add_file(settings, db)
+
+    def encoded(path):
+        return "changed" if path.suffix == ".flac" else "different"
+
+    monkeypatch.setattr("app.library.fingerprint", encoded)
+
+    result = import_files(settings, db, [file_id], original_policy="delete")[0]
+
+    assert result.status == "error"
+    assert "source fingerprint" in result.message
+    assert (settings.music_root / "inbox" / "song.flac").exists()
+    assert db.tracks.count_documents({}) == 0
 
 
 def test_unknown_policy_is_rejected(settings, db):

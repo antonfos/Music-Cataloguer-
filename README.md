@@ -148,10 +148,10 @@ For each file:
 - A fingerprint already present in `tracks` marks the file `duplicate` and skips it.
 - An MP3 is copied and retagged; a FLAC is transcoded to MP3 192 kbps with `ffmpeg`.
 - Tags are rewritten from the normalised values, comments are removed, and the file is written as `<repo>/<Artist>/<Artist> - <Title>.mp3`.
-- The output must report MP3 with the expected bitrate and an identical fingerprint before it is accepted.
+- The output must report MP3 with the expected bitrate and a matching fingerprint before it is accepted. Exact matches pass directly; transcoded audio is compared with a small tolerance so normal FLAC-to-MP3 variation does not look like a different recording.
 - The original is kept, moved to `trash/`, or deleted according to the chosen policy, and only after the verified copy exists.
 
-A failed import leaves the file `pending` with an `error` message so it can be retried. Import status and counts are printed by the CLI and shown on the results page.
+A failed import leaves the file `pending` with an `error` message so it can be retried. The import page shows those errors and counts them, so they are not mistaken for completed files. Import status and counts are printed by the CLI and shown on the results page.
 
 ## Duplicates
 

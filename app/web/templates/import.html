@@ -7,6 +7,10 @@
 </div>
 
 {% if error %}<p class="error mb-4">{{ error }}</p>{% endif %}
+{% set failed = files|selectattr("error")|list|length %}
+{% if failed %}
+<p class="error mb-4">{{ failed }} file(s) below failed a previous import. They stay pending so they can be retried; the error is shown with each file.</p>
+{% endif %}
 
 <p class="mb-4 text-sm text-slate-400">
   {{ total }} pending file(s).
@@ -34,7 +38,10 @@
           {% set tags = file.tags or {} %}
           <tr>
             <td><input type="checkbox" name="file_ids" value="{{ file._id }}" checked class="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-indigo-500"></td>
-            <td class="break-all font-mono text-xs text-slate-400">{{ file.filename }}</td>
+            <td class="break-all font-mono text-xs text-slate-400">
+              {{ file.filename }}
+              {% if file.error %}<span class="mt-1 block text-xs text-rose-300">{{ file.error }}</span>{% endif %}
+            </td>
             <td>{{ tags.get("artist") or "" }}</td>
             <td>{{ tags.get("title") or "" }}</td>
             <td>{{ tags.get("album") or "" }}</td>

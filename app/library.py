@@ -9,7 +9,7 @@ from bson import ObjectId
 from pymongo.database import Database
 
 from app.config import Settings
-from app.fingerprint import fingerprint
+from app.fingerprint import fingerprint, fingerprints_match, raw_fingerprint
 from app.normalise import artist_folder, normalise_tags, track_filename
 from app.tags import TrackTags, write_tags
 from app.transcode import TranscodeError, probe_audio, transcode_to_mp3
@@ -137,7 +137,10 @@ def import_file(
         if source.suffix.lower() != ".mp3" and not 180 <= bitrate <= 200:
             raise TranscodeError(f"unexpected bitrate: {bitrate} kbps")
         if fingerprint(temporary) != document["fingerprint"]:
-            raise TranscodeError("fingerprint does not match the source")
+            if fingerprint(source) != document["fingerprint"]:
+                raise TranscodeError("source fingerprint no longer matches the scan")
+            if not fingerprints_match(raw_fingerprint(source), raw_fingerprint(temporary)):
+                raise TranscodeError("fingerprint does not match the source")
 
         temporary.replace(destination)
     except Exception as exc:  # noqa: BLE001 - keep the file retryable
