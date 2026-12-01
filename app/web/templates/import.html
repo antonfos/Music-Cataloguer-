@@ -67,6 +67,10 @@
       <input type="checkbox" name="dry_run" class="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-indigo-500"> Dry run
     </label>
     <button type="submit" class="btn btn-primary">Import selected</button>
+    {% if total > files|length %}
+    <button type="submit" name="all_pending" value="1" class="btn">Import all {{ total }} pending</button>
+    <p class="hint w-full">Import all processes every pending file, not only the {{ files|length }} shown here.</p>
+    {% endif %}
   </div>
 </form>
 {% else %}

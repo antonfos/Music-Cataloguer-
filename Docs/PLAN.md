@@ -216,6 +216,13 @@ Status: complete (2026-11-30). 188 tests pass locally and in the dev image.
 - Retried all 33 pending files with originals kept: 33 imported, 0 duplicate, 0 error, 0 planned. `pending` is now 0, and every original FLAC remains in place.
 - Tests: raw comparison tolerance, length and empty guards, transcode similarity, changed-source rejection, and the import error display.
 
+### Import all pending
+Status: complete (2026-12-01). 192 tests pass locally and in the dev image.
+- The import page only lists the first 200 pending files, so the normal button could not clear a larger backlog in one run.
+- When more are pending, the page now offers **Import all N pending**, which creates one job for every pending file. The progress page still tracks the full `processed / total`.
+- `all_pending` is handled server-side, so it does not depend on which rows are visible or selected.
+- Tests: the button appears only above the 200-file display limit, and a 205-file run processes all 205, not only the visible 200.
+
 ### Phase 6 - Hardening and documentation
 Status: complete (2026-11-30). 190 tests pass locally and in the dev image.
 - End-to-end test (`tests/test_end_to_end.py`) drives the web routes with real audio: scan three fixtures, import two and detect the third as a duplicate, resolve the duplicate to trash, create a playlist, add tracks in order, export it, and verify the copied files, `.m3u8` order and library search.
