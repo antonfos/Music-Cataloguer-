@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from mutagen.flac import FLAC, Picture
 from mutagen.mp3 import MP3
 
 from app.checks import missing_binaries
@@ -12,6 +13,38 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(bool(missing_binaries()), reason="ffmpeg and fpcalc are required"),
 ]
+
+
+def add_broken_cover(path):
+    audio = FLAC(path)
+    picture = Picture()
+    picture.type = 3
+    picture.mime = "image/jpeg"
+    picture.desc = ""
+    picture.data = b"not a jpeg"
+    audio.add_picture(picture)
+    audio.save()
+
+
+def test_flac_with_broken_cover_art_is_imported(settings, db, make_audio):
+    inbox = settings.music_root / "inbox"
+    source = inbox / "cover.flac"
+    make_audio(source, "Song", "Artist")
+    add_broken_cover(source)
+
+    scan_folder(settings, db, inbox)
+    document = db.files.find_one()
+    result = import_files(settings, db, [document["_id"]], original_policy="keep")[0]
+
+    destination = settings.repo_dir / "Artist" / "Artist - Song.mp3"
+    assert result.status == "imported", result.message
+    assert Path(result.path) == destination
+    assert destination.exists()
+    assert source.exists()
+
+    codec, bitrate = probe_audio(destination)
+    assert codec == "mp3"
+    assert 180 <= bitrate <= 200
 
 
 def test_flac_is_transcoded_with_clean_tags(settings, db, make_audio):

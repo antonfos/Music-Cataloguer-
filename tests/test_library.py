@@ -249,3 +249,23 @@ def test_import_reports_progress_for_each_file(settings, db):
     assert [result.status for result in results] == ["planned", "planned"]
     assert [result.file_id for result in seen] == [result.file_id for result in results]
     assert [result.filename for result in seen] == ["one.flac", "two.flac"]
+
+
+def test_import_stops_between_files(settings, db):
+    first = add_file(settings, db, name="one.flac")
+    second = add_file(settings, db, name="two.flac")
+    seen = []
+
+    results = import_files(
+        settings,
+        db,
+        [first, second],
+        dry_run=True,
+        on_progress=seen.append,
+        should_stop=lambda: len(seen) >= 1,
+    )
+
+    assert [result.filename for result in results] == ["one.flac"]
+    assert [result.file_id for result in seen] == [first]
+    assert len(seen) == 1
+    assert db.files.find_one({"_id": second})["status"] == "pending"

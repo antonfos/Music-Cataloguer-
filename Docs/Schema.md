@@ -112,12 +112,13 @@ Progress record for one import run. It exists so the browser can show per-file p
 | Field | Type | Notes |
 |-------|------|-------|
 | `_id` | ObjectId | |
-| `status` | string | `running`, `complete`, `error` |
+| `status` | string | `running`, `complete`, `cancelled`, `error` |
 | `file_ids` | array of ObjectId | Selected `files._id` values |
 | `original_policy` | string | `keep`, `trash`, `delete` |
 | `dry_run` | bool | No files or documents are changed when true |
 | `total` | int | Selected files still `pending` when the job started |
 | `processed` | int | Results recorded so far |
+| `cancel_requested` | bool | Set when the user asks to stop; the worker finishes the current file, then stops |
 | `results` | array of objects | Per-file `file_id`, `filename`, `status`, `path`, `message` |
 | `started_at` | datetime | |
 | `finished_at` | datetime or null | |
@@ -164,7 +165,7 @@ Playlist export is a filesystem operation, not a collection. It resolves the tar
 ## Lifecycle
 
 1. Scan creates a `scans` document and `files` documents with status `pending`.
-2. Import creates an `imports` job, then creates a `tracks` document only after the output codec, bitrate and fingerprint are verified, and sets `files.status = imported`, `files.track_id` and clears `error`. The exact fingerprint is accepted directly; transcoded audio is compared with a small bit-error tolerance. The job records each result so the progress page can show `processed / total`.
+2. Import creates an `imports` job, then creates a `tracks` document only after the output codec, bitrate and fingerprint are verified, and sets `files.status = imported`, `files.track_id` and clears `error`. The exact fingerprint is accepted directly; transcoded audio is compared with a small bit-error tolerance. The job records each result so the progress page can show `processed / total`. A cancel request is checked before each file: the current file finishes, then the job stops with status `cancelled` and unprocessed files stay `pending`.
 3. A failed import leaves `files.status = pending` with `error`, so the next import retries it.
 4. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
 5. Duplicate resolution keeps the repository track and applies one decision to every extra copy: `kept` leaves the file in place, `moved` moves it to `duplicates/`, `trashed` moves it to `trash/`, `deleted` removes it. The file gets `resolution` and `resolved_at`; moved or deleted copies also get status `skipped`.

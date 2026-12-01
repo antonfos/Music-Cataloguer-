@@ -151,10 +151,13 @@ Selected paths restrict the run to matching catalog entries. Without paths, ever
 
 The web import runs in the background. After you submit, the progress page shows how many files have been processed, a progress bar, and refreshes itself until the results are ready. Large FLAC files can take a while to transcode.
 
+While a job is running, **Stop after current file** requests a stop. The file already being processed finishes, the remaining files stay pending, and the progress page returns to the pending list with a notice.
+
 For each file:
 
 - A fingerprint already present in `tracks` marks the file `duplicate` and skips it.
 - An MP3 is copied and retagged; a FLAC is transcoded to MP3 192 kbps with `ffmpeg`.
+- Only the audio stream is used for transcoding. Embedded artwork, including corrupt cover images, is ignored rather than failing the import.
 - Tags are rewritten from the normalised values, comments are removed, and the file is written as `<repo>/<Artist>/<Artist> - <Title>.mp3`.
 - The output must report MP3 with the expected bitrate and a matching fingerprint before it is accepted. Exact matches pass directly; transcoded audio is compared with a small tolerance so normal FLAC-to-MP3 variation does not look like a different recording.
 - The original is kept, moved to `trash/`, or deleted according to the chosen policy, and only after the verified copy exists.

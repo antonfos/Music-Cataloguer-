@@ -81,7 +81,7 @@ External binaries: `ffmpeg` and `fpcalc` (chromaprint). The app checks both at s
 2. The review screen lists pending files, flags files whose fingerprint already exists in `tracks`, and flags files with missing tags.
 3. User selects files and starts an import. For each file:
    - MP3: copy to a temp file and rewrite tags.
-   - FLAC/other: transcode to 192 kbps MP3 with `ffmpeg -map_metadata -1`, then write tags.
+   - FLAC/other: transcode the first audio stream to 192 kbps MP3 with `ffmpeg -map 0:a:0 -map_metadata -1`, then write tags.
    - Write `Artist`, `Title`, `Album`, `Track`, `Year`, `Genre`; remove comments.
    - Move to `<repo>/<Artist>/<Artist> - <Title>.mp3`, resolving collisions.
    - Insert a `tracks` document and mark the `files` document `imported`.
@@ -150,7 +150,7 @@ Status: complete (2026-11-28). 25 tests pass in the dev image, including a real 
 ### Phase 2 - Normalise, transcode, import
 Status: complete (2026-11-28). 47 tests pass locally and in the dev image, including real FLAC transcodes and MP3 copies. End-to-end scan, dry-run, CLI import and web import were verified against the external MongoDB; FLAC output was 192 kbps, MP3 output kept its 128 kbps bitrate, comments were removed, originals moved to trash, and test records/files were cleaned up afterwards. Container-written files were confirmed owned by the host UID/GID.
 - Tag normalisation: collapse whitespace, preserve casing, fall back to the filename stem for a missing title, use `Unknown Artist` for a missing artist, and clear every other frame including comments.
-- MP3 copy path and FLAC transcode path (`-map_metadata -1`, libmp3lame 192k); verify output with `ffprobe` (codec mp3, 180-200 kbps for transcodes).
+- MP3 copy path and FLAC transcode path (`-map 0:a:0`, `-map_metadata -1`, libmp3lame 192k); verify output with `ffprobe` (codec mp3, 180-200 kbps for transcodes).
 - Filename and artist-folder sanitising; collision handling with ` (2)`, ` (3)`.
 - Import one file or a batch; dry-run mode reports planned destinations without changing anything.
 - Fingerprint lookup marks files already in `tracks` as `duplicate` and skips them.

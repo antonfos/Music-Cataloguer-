@@ -14,10 +14,17 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-slate-200">{{ job.processed }} of {{ job.total }} files processed</p>
       {% if job.status == "running" %}
+      {% if job.get("cancel_requested") %}
+      <span class="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-amber-300">
+        <span class="h-2 w-2 animate-pulse rounded-full bg-amber-400"></span>
+        Stopping
+      </span>
+      {% else %}
       <span class="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-indigo-300">
         <span class="h-2 w-2 animate-pulse rounded-full bg-indigo-400"></span>
         Running
       </span>
+      {% endif %}
       {% else %}
       <span class="status-{{ job.status }}">{{ job.status }}</span>
       {% endif %}
@@ -31,6 +38,14 @@
 
     {% if job.status == "running" %}
     <p class="hint mt-2">This page refreshes automatically. Large files and FLAC transcoding can take a while, so keep it open.</p>
+    {% if job.get("cancel_requested") %}
+    <p class="hint mt-4">Stopping after the current file. Files that have not started will stay pending.</p>
+    {% else %}
+    <form method="post" action="/import/{{ job._id }}/cancel" class="mt-4">
+      <button type="submit" class="btn btn-danger">Stop after current file</button>
+    </form>
+    <p class="hint mt-2">Stopping waits for the current file to finish. Unprocessed files stay pending.</p>
+    {% endif %}
     {% else %}
     <p class="mt-4"><a href="/import/{{ job._id }}/results" class="text-sm">View results</a></p>
     {% endif %}

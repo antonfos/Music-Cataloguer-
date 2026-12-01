@@ -4,7 +4,9 @@ from datetime import UTC, datetime
 import pytest
 from bson import ObjectId
 
+from app.library import import_files as real_import_files
 from app.tags import TrackTags
+from app.web.routes import _run_import
 
 
 class ImmediateThread:
@@ -193,6 +195,7 @@ def add_job(db, status="running", total=4, processed=1, error=None):
             "processed": processed,
             "results": [],
             "error": error,
+            "cancel_requested": False,
             "started_at": datetime.now(UTC),
             "finished_at": None,
         }
@@ -234,3 +237,114 @@ def test_import_unknown_job_returns_404(client):
     response = client.get(f"/import/{ObjectId()}/results")
 
     assert response.status_code == 404
+
+
+def test_import_progress_page_offers_stop(client, db):
+    job_id = add_job(db)
+
+    response = client.get(f"/import/{job_id}")
+
+    assert response.status_code == 200
+    assert "Stop after current file" in response.text
+    assert f'action="/import/{job_id}/cancel"' in response.text
+
+
+def test_cancel_import_requests_stop(client, db):
+    job_id = add_job(db)
+
+    response = client.post(f"/import/{job_id}/cancel", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/import/{job_id}"
+    assert db.imports.find_one({"_id": job_id})["cancel_requested"] is True
+
+
+def test_cancelling_import_shows_stopping_state(client, db):
+    job_id = add_job(db)
+    db.imports.update_one({"_id": job_id}, {"$set": {"cancel_requested": True}})
+
+    response = client.get(f"/import/{job_id}")
+
+    assert response.status_code == 200
+    assert "Stopping after the current file." in response.text
+    assert "Stop after current file" not in response.text
+    assert 'http-equiv="refresh"' in response.text
+
+
+def test_cancelled_import_returns_to_pending_list(client, db):
+    job_id = add_job(db, status="cancelled", processed=2)
+
+    response = client.get(f"/import/{job_id}", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/import?cancelled=1"
+
+    listing = client.get("/import?cancelled=1")
+    assert "Import stopped after the current file." in listing.text
+
+
+def test_run_import_marks_a_cancelled_job(settings, db):
+    ids = [add_pending(settings, db, f"song-{index}.mp3") for index in range(2)]
+    job_id = db.imports.insert_one(
+        {
+            "status": "running",
+            "file_ids": ids,
+            "original_policy": "keep",
+            "dry_run": True,
+            "total": len(ids),
+            "processed": 0,
+            "results": [],
+            "error": None,
+            "cancel_requested": True,
+            "started_at": datetime.now(UTC),
+            "finished_at": None,
+        }
+    ).inserted_id
+
+    _run_import(settings, db, job_id, ids, "keep", True)
+
+    job = db.imports.find_one({"_id": job_id})
+    assert job["status"] == "cancelled"
+    assert job["processed"] == 0
+    assert job["finished_at"] is not None
+
+
+def test_run_import_finishes_the_current_file_then_cancels(settings, db, monkeypatch):
+    ids = [add_pending(settings, db, f"song-{index}.mp3") for index in range(2)]
+    job_id = db.imports.insert_one(
+        {
+            "status": "running",
+            "file_ids": ids,
+            "original_policy": "keep",
+            "dry_run": True,
+            "total": len(ids),
+            "processed": 0,
+            "results": [],
+            "error": None,
+            "cancel_requested": False,
+            "started_at": datetime.now(UTC),
+            "finished_at": None,
+        }
+    ).inserted_id
+
+    def wrapped(*args, **kwargs):
+        progress = kwargs["on_progress"]
+
+        def stop_after(recorded):
+            progress(recorded)
+            db.imports.update_one(
+                {"_id": job_id},
+                {"$set": {"cancel_requested": True}},
+            )
+
+        kwargs["on_progress"] = stop_after
+        return real_import_files(*args, **kwargs)
+
+    monkeypatch.setattr("app.web.routes.import_files", wrapped)
+
+    _run_import(settings, db, job_id, ids, "keep", True)
+
+    job = db.imports.find_one({"_id": job_id})
+    assert job["status"] == "cancelled"
+    assert job["processed"] == 1
+    assert [result["filename"] for result in job["results"]] == ["song-0.mp3"]
