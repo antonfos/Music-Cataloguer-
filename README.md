@@ -139,7 +139,7 @@ Supported formats are `.mp3` and `.flac`. Scans skip the configured `repo`, `tra
 
 ## Importing
 
-Open `http://127.0.0.1:8000/import` to review pending files, choose an original policy and optionally run a dry run. The same flow is available from the CLI:
+Open `http://127.0.0.1:8000/import` to review pending files, choose an original policy and optionally run a dry run. The page shows up to 200 pending files. When more are waiting, an **Import all** button processes every pending file instead of only the visible page. The same flow is available from the CLI:
 
 ```bash
 docker compose -f compose.dev.yml exec app python -m app import --dry-run

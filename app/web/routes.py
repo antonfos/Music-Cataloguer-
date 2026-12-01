@@ -390,6 +390,7 @@ def create_app(
         file_ids: list[str] = Form(default_factory=list),
         original_policy: str = Form("trash"),
         dry_run: bool = Form(False),
+        all_pending: bool = Form(False),
     ):
         db = request.app.state.db
         settings = request.app.state.settings
@@ -403,12 +404,18 @@ def create_app(
                 status_code=400,
             )
 
-        ids = []
-        for raw in file_ids:
-            try:
-                ids.append(ObjectId(raw))
-            except (InvalidId, TypeError):
-                continue
+        if all_pending:
+            ids = [
+                document["_id"]
+                for document in db.files.find({"status": "pending"}, {"_id": 1})
+            ]
+        else:
+            ids = []
+            for raw in file_ids:
+                try:
+                    ids.append(ObjectId(raw))
+                except (InvalidId, TypeError):
+                    continue
 
         if not ids:
             return templates.TemplateResponse(

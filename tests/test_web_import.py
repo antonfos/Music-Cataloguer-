@@ -63,6 +63,44 @@ def test_import_page_lists_pending_files(client, settings, db):
     assert response.status_code == 200
     assert "song.mp3" in response.text
     assert "Import selected" in response.text
+    assert 'name="all_pending"' not in response.text
+
+
+def test_import_page_offers_all_pending_above_the_display_limit(client, settings, db):
+    for index in range(201):
+        add_pending(settings, db, f"song-{index:03}.mp3")
+
+    response = client.get("/import")
+
+    assert response.status_code == 200
+    assert "Showing the first 200." in response.text
+    assert "Import all 201 pending" in response.text
+    assert 'name="all_pending" value="1"' in response.text
+
+
+def test_import_all_pending_processes_every_pending_file(
+    client, settings, db, immediate_thread
+):
+    for index in range(205):
+        add_pending(settings, db, f"song-{index:03}.mp3")
+
+    response = client.post(
+        "/import",
+        data={
+            "all_pending": "1",
+            "original_policy": "keep",
+            "dry_run": "on",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    job_id = ObjectId(response.headers["location"].rsplit("/", 1)[-1])
+    job = db.imports.find_one({"_id": job_id})
+    assert job["total"] == 205
+    assert len(job["file_ids"]) == 205
+    assert job["processed"] == 205
+    assert {result["status"] for result in job["results"]} == {"planned"}
 
 
 def test_import_page_shows_previous_errors(client, settings, db):
