@@ -17,6 +17,8 @@ def transcode_to_mp3(source: Path, destination: Path) -> None:
                 "error",
                 "-i",
                 str(source),
+                "-map",
+                "0:a:0",
                 "-map_metadata",
                 "-1",
                 "-codec:a",

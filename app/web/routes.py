@@ -164,6 +164,10 @@ def _run_import(
             },
         )
 
+    def should_stop() -> bool:
+        job = db.imports.find_one({"_id": import_id}, {"cancel_requested": 1})
+        return bool(job and job.get("cancel_requested"))
+
     try:
         import_files(
             settings,
@@ -172,6 +176,7 @@ def _run_import(
             original_policy=original_policy,
             dry_run=dry_run,
             on_progress=record,
+            should_stop=should_stop,
         )
     except Exception as exc:
         log.exception("import %s failed", import_id)
@@ -187,9 +192,19 @@ def _run_import(
         )
         return
 
+    job = db.imports.find_one(
+        {"_id": import_id},
+        {"cancel_requested": 1, "processed": 1, "total": 1},
+    )
+    stopped = bool(job and job.get("cancel_requested") and job["processed"] < job["total"])
     db.imports.update_one(
         {"_id": import_id},
-        {"$set": {"status": "complete", "finished_at": datetime.now(UTC)}},
+        {
+            "$set": {
+                "status": "cancelled" if stopped else "complete",
+                "finished_at": datetime.now(UTC),
+            }
+        },
     )
 
 
@@ -376,12 +391,17 @@ def create_app(
         )
 
     @app.get("/import")
-    def import_page(request: Request):
+    def import_page(request: Request, cancelled: str = ""):
         files, total = _pending_files(request.app.state.db)
         return templates.TemplateResponse(
             request,
             "import.html",
-            {"files": files, "total": total, "error": None},
+            {
+                "files": files,
+                "total": total,
+                "error": None,
+                "cancelled": cancelled == "1",
+            },
         )
 
     @app.post("/import")
@@ -400,9 +420,13 @@ def create_app(
             return templates.TemplateResponse(
                 request,
                 "import.html",
-                {"files": files, "total": total, "error": "unknown original policy"},
-                status_code=400,
-            )
+                {
+                    "files": files,
+                    "total": total,
+                    "error": "unknown original policy",
+                    "cancelled": False,
+                },
+                status_code=400,            )
 
         if all_pending:
             ids = [
@@ -421,7 +445,12 @@ def create_app(
             return templates.TemplateResponse(
                 request,
                 "import.html",
-                {"files": files, "total": total, "error": "select at least one file"},
+                {
+                    "files": files,
+                    "total": total,
+                    "error": "select at least one file",
+                    "cancelled": False,
+                },
                 status_code=400,
             )
 
@@ -437,6 +466,7 @@ def create_app(
                 "processed": 0,
                 "results": [],
                 "error": None,
+                "cancel_requested": False,
                 "started_at": datetime.now(UTC),
                 "finished_at": None,
             }
@@ -454,6 +484,8 @@ def create_app(
         job = _import_job(request.app.state.db, import_id)
         if job["status"] == "complete":
             return RedirectResponse(f"/import/{import_id}/results", status_code=303)
+        if job["status"] == "cancelled":
+            return RedirectResponse("/import?cancelled=1", status_code=303)
 
         percent = round(job["processed"] / job["total"] * 100) if job["total"] else 0
         return templates.TemplateResponse(
@@ -461,6 +493,16 @@ def create_app(
             "import_progress.html",
             {"job": job, "percent": percent},
         )
+
+    @app.post("/import/{import_id}/cancel")
+    def cancel_import(request: Request, import_id: str):
+        job = _import_job(request.app.state.db, import_id)
+        if job["status"] == "running":
+            request.app.state.db.imports.update_one(
+                {"_id": job["_id"], "status": "running"},
+                {"$set": {"cancel_requested": True}},
+            )
+        return RedirectResponse(f"/import/{import_id}", status_code=303)
 
     @app.get("/import/{import_id}/results")
     def import_results(request: Request, import_id: str):

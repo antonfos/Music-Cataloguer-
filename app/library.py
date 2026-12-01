@@ -59,6 +59,7 @@ def import_files(
     dry_run: bool = False,
     limit: int | None = None,
     on_progress: Callable[[ImportResult], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> list[ImportResult]:
     if original_policy not in ORIGINAL_POLICIES:
         raise ValueError(f"unknown original policy: {original_policy}")
@@ -73,6 +74,8 @@ def import_files(
 
     results = []
     for document in cursor:
+        if should_stop is not None and should_stop():
+            break
         result = import_file(settings, db, document, original_policy, dry_run)
         results.append(result)
         if on_progress is not None:

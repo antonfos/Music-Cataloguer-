@@ -81,7 +81,7 @@ External binaries: `ffmpeg` and `fpcalc` (chromaprint). The app checks both at s
 2. The review screen lists pending files, flags files whose fingerprint already exists in `tracks`, and flags files with missing tags.
 3. User selects files and starts an import. For each file:
    - MP3: copy to a temp file and rewrite tags.
-   - FLAC/other: transcode to 192 kbps MP3 with `ffmpeg -map_metadata -1`, then write tags.
+   - FLAC/other: transcode the first audio stream to 192 kbps MP3 with `ffmpeg -map 0:a:0 -map_metadata -1`, then write tags.
    - Write `Artist`, `Title`, `Album`, `Track`, `Year`, `Genre`; remove comments.
    - Move to `<repo>/<Artist>/<Artist> - <Title>.mp3`, resolving collisions.
    - Insert a `tracks` document and mark the `files` document `imported`.
@@ -150,7 +150,7 @@ Status: complete (2026-11-28). 25 tests pass in the dev image, including a real 
 ### Phase 2 - Normalise, transcode, import
 Status: complete (2026-11-28). 47 tests pass locally and in the dev image, including real FLAC transcodes and MP3 copies. End-to-end scan, dry-run, CLI import and web import were verified against the external MongoDB; FLAC output was 192 kbps, MP3 output kept its 128 kbps bitrate, comments were removed, originals moved to trash, and test records/files were cleaned up afterwards. Container-written files were confirmed owned by the host UID/GID.
 - Tag normalisation: collapse whitespace, preserve casing, fall back to the filename stem for a missing title, use `Unknown Artist` for a missing artist, and clear every other frame including comments.
-- MP3 copy path and FLAC transcode path (`-map_metadata -1`, libmp3lame 192k); verify output with `ffprobe` (codec mp3, 180-200 kbps for transcodes).
+- MP3 copy path and FLAC transcode path (`-map 0:a:0`, `-map_metadata -1`, libmp3lame 192k); verify output with `ffprobe` (codec mp3, 180-200 kbps for transcodes).
 - Filename and artist-folder sanitising; collision handling with ` (2)`, ` (3)`.
 - Import one file or a batch; dry-run mode reports planned destinations without changing anything.
 - Fingerprint lookup marks files already in `tracks` as `duplicate` and skips them.
@@ -222,6 +222,22 @@ Status: complete (2026-12-01). 192 tests pass locally and in the dev image.
 - When more are pending, the page now offers **Import all N pending**, which creates one job for every pending file. The progress page still tracks the full `processed / total`.
 - `all_pending` is handled server-side, so it does not depend on which rows are visible or selected.
 - Tests: the button appears only above the 200-file display limit, and a 205-file run processes all 205, not only the visible 200.
+
+### Import cancellation
+Status: complete (2026-12-01). 199 tests pass locally and in the dev image.
+- The progress page now offers **Stop after current file** while a job is running.
+- The request sets `cancel_requested`; the worker checks it before each file, so the current file finishes, the rest stay `pending`, and the job ends as `cancelled`.
+- While stopping, the page shows that state and keeps refreshing. Once the worker stops, it returns to `/import?cancelled=1` with a notice.
+- Tests: stopping between files, the cancel request, the stopping state, the redirect and notice, and a job that processes one file then cancels.
+
+### Bug fix - corrupt embedded cover art
+Status: complete (2026-12-01). 200 tests pass locally and in the dev image.
+- The last import produced 18 `No JPEG data found` / `mjpeg` errors from two Gerry Rafferty FLAC albums.
+- Reproduction showed the FLAC audio was valid, but ffmpeg had auto-selected an embedded picture stream whose JPEG data was corrupt. The error was not warranted for importing the audio.
+- The transcode command now maps `0:a:0`, so only the audio stream is used and artwork is ignored. `-map_metadata -1` still strips tags.
+- The old command exited 69 on `Baker Street.flac`; the audio-only command exited 0, produced MP3 192 kbps, and matched the source fingerprint within 0.194%.
+- Retried all 18 with originals kept: 18 imported, 0 errors. Outputs probe as MP3 192 kbps and stream correctly.
+- Added an integration test with a FLAC containing an invalid JPEG picture. It failed before the map change and passes now.
 
 ### Phase 6 - Hardening and documentation
 Status: complete (2026-11-30). 190 tests pass locally and in the dev image.

@@ -7,6 +7,7 @@
 </div>
 
 {% if error %}<p class="error mb-4">{{ error }}</p>{% endif %}
+{% if cancelled %}<p class="notice mb-4">Import stopped after the current file. Unprocessed files remain pending.</p>{% endif %}
 {% set failed = files|selectattr("error")|list|length %}
 {% if failed %}
 <p class="error mb-4">{{ failed }} file(s) below failed a previous import. They stay pending so they can be retried; the error is shown with each file.</p>
