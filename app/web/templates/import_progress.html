@@ -36,6 +36,31 @@
 
     <p class="mt-4 font-mono text-xs text-slate-500">{{ percent }}%</p>
 
+    {% if job.get("current_file") %}
+    <div class="mt-4 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
+      <p class="text-xs uppercase tracking-wide text-slate-500">Current file</p>
+      <p class="mt-1 break-all font-mono text-xs text-slate-200">{{ job.current_file }}</p>
+    </div>
+    {% elif job.status == "running" %}
+    <p class="hint mt-4">Waiting for the next file...</p>
+    {% endif %}
+
+    {% set failures = (job.get("results") or [])|selectattr("status", "equalto", "error")|list %}
+    {% if failures %}
+    <div class="mt-4">
+      <p class="text-sm font-medium text-rose-300">{{ failures|length }} file(s) failed in this run and stay pending</p>
+      <ul class="mt-2 space-y-2">
+        {% for failure in failures[-5:] %}
+        <li class="rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-2">
+          <p class="break-all font-mono text-xs text-slate-300">{{ failure.filename }}</p>
+          <p class="mt-1 break-all font-mono text-xs text-rose-300">{{ failure.message }}</p>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if failures|length > 5 %}<p class="hint mt-2">Showing the last 5 of {{ failures|length }} errors.</p>{% endif %}
+    </div>
+    {% endif %}
+
     {% if job.status == "running" %}
     <p class="hint mt-2">This page refreshes automatically. Large files and FLAC transcoding can take a while, so keep it open.</p>
     {% if job.get("cancel_requested") %}
@@ -48,6 +73,9 @@
     {% endif %}
     {% else %}
     <p class="mt-4"><a href="/import/{{ job._id }}/results" class="text-sm">View results</a></p>
+    {% if job.status == "interrupted" %}
+    <p class="mt-2"><a href="/import" class="text-sm">Back to pending files</a></p>
+    {% endif %}
     {% endif %}
   </section>
 </div>

@@ -3,10 +3,16 @@ from datetime import UTC, datetime
 
 import pytest
 from bson import ObjectId
+from fastapi.testclient import TestClient
 
 from app.library import import_files as real_import_files
 from app.tags import TrackTags
-from app.web.routes import _run_import
+from app.web.routes import (
+    INTERRUPTED_MESSAGE,
+    _recover_interrupted_imports,
+    _run_import,
+    create_app,
+)
 
 
 class ImmediateThread:
@@ -184,7 +190,15 @@ def test_import_starts_a_job_and_redirects_to_progress(
     assert job["results"][0]["status"] == "planned"
 
 
-def add_job(db, status="running", total=4, processed=1, error=None):
+def add_job(
+    db,
+    status="running",
+    total=4,
+    processed=1,
+    error=None,
+    current_file=None,
+    results=None,
+):
     return db.imports.insert_one(
         {
             "status": status,
@@ -193,9 +207,10 @@ def add_job(db, status="running", total=4, processed=1, error=None):
             "dry_run": False,
             "total": total,
             "processed": processed,
-            "results": [],
+            "results": results or [],
             "error": error,
             "cancel_requested": False,
+            "current_file": current_file,
             "started_at": datetime.now(UTC),
             "finished_at": None,
         }
@@ -212,6 +227,89 @@ def test_import_progress_page_shows_counts_and_refresh(client, db):
     assert 'role="progressbar"' in response.text
     assert 'http-equiv="refresh"' in response.text
     assert "25%" in response.text
+
+
+def test_import_progress_shows_the_current_file(client, db):
+    job_id = add_job(db, current_file="Artist - Song.flac")
+
+    response = client.get(f"/import/{job_id}")
+
+    assert response.status_code == 200
+    assert "Current file" in response.text
+    assert "Artist - Song.flac" in response.text
+
+
+def test_import_progress_shows_per_file_errors(client, db):
+    job_id = add_job(
+        db,
+        processed=2,
+        results=[
+            {
+                "file_id": ObjectId(),
+                "filename": "good.mp3",
+                "status": "imported",
+                "path": "/repo/good.mp3",
+                "message": None,
+            },
+            {
+                "file_id": ObjectId(),
+                "filename": "bad.flac",
+                "status": "error",
+                "path": None,
+                "message": "transcode failed",
+            },
+        ],
+    )
+
+    response = client.get(f"/import/{job_id}")
+
+    assert response.status_code == 200
+    assert "1 file(s) failed in this run and stay pending" in response.text
+    assert "bad.flac" in response.text
+    assert "transcode failed" in response.text
+    assert "good.mp3" not in response.text
+
+
+def test_import_progress_shows_an_interrupted_job(client, db):
+    job_id = add_job(db, status="interrupted", processed=2, error=INTERRUPTED_MESSAGE)
+
+    response = client.get(f"/import/{job_id}")
+
+    assert response.status_code == 200
+    assert INTERRUPTED_MESSAGE in response.text
+    assert 'http-equiv="refresh"' not in response.text
+    assert "Back to pending files" in response.text
+
+
+def test_recover_interrupted_imports_marks_jobs_and_removes_partials(settings, db):
+    job_id = add_job(db, current_file="Artist - Song.mp3")
+    pending_id = add_pending(settings, db)
+    partial = settings.repo_dir / "Artist" / "Artist - Song.mp3.part"
+    partial.parent.mkdir(parents=True)
+    partial.write_bytes(b"partial")
+
+    recovered = _recover_interrupted_imports(db, settings.repo_dir)
+
+    job = db.imports.find_one({"_id": job_id})
+    assert recovered == 1
+    assert job["status"] == "interrupted"
+    assert job["current_file"] is None
+    assert job["error"] == INTERRUPTED_MESSAGE
+    assert job["finished_at"] is not None
+    assert not partial.exists()
+    assert db.files.find_one({"_id": pending_id})["status"] == "pending"
+
+
+def test_startup_marks_running_imports_as_interrupted(settings, db):
+    job_id = add_job(db)
+
+    app = create_app(settings=settings, db=db, verify_binaries=False)
+    with TestClient(app) as client:
+        response = client.get(f"/import/{job_id}")
+
+    assert response.status_code == 200
+    assert INTERRUPTED_MESSAGE in response.text
+    assert db.imports.find_one({"_id": job_id})["status"] == "interrupted"
 
 
 def test_import_progress_redirects_to_results_when_complete(client, db):
@@ -348,3 +446,43 @@ def test_run_import_finishes_the_current_file_then_cancels(settings, db, monkeyp
     assert job["status"] == "cancelled"
     assert job["processed"] == 1
     assert [result["filename"] for result in job["results"]] == ["song-0.mp3"]
+
+
+def test_run_import_records_the_current_file(settings, db, monkeypatch):
+    ids = [add_pending(settings, db)]
+    job_id = db.imports.insert_one(
+        {
+            "status": "running",
+            "file_ids": ids,
+            "original_policy": "keep",
+            "dry_run": True,
+            "total": len(ids),
+            "processed": 0,
+            "results": [],
+            "error": None,
+            "cancel_requested": False,
+            "current_file": None,
+            "started_at": datetime.now(UTC),
+            "finished_at": None,
+        }
+    ).inserted_id
+    seen = []
+
+    def wrapped(*args, **kwargs):
+        on_file_start = kwargs["on_file_start"]
+
+        def capture(document):
+            on_file_start(document)
+            seen.append(db.imports.find_one({"_id": job_id})["current_file"])
+
+        kwargs["on_file_start"] = capture
+        return real_import_files(*args, **kwargs)
+
+    monkeypatch.setattr("app.web.routes.import_files", wrapped)
+
+    _run_import(settings, db, job_id, ids, "keep", True)
+
+    job = db.imports.find_one({"_id": job_id})
+    assert seen == ["song.mp3"]
+    assert job["current_file"] is None
+    assert job["processed"] == 1

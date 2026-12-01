@@ -112,17 +112,20 @@ Progress record for one import run. It exists so the browser can show per-file p
 | Field | Type | Notes |
 |-------|------|-------|
 | `_id` | ObjectId | |
-| `status` | string | `running`, `complete`, `cancelled`, `error` |
+| `status` | string | `running`, `complete`, `cancelled`, `interrupted`, `error` |
 | `file_ids` | array of ObjectId | Selected `files._id` values |
 | `original_policy` | string | `keep`, `trash`, `delete` |
 | `dry_run` | bool | No files or documents are changed when true |
 | `total` | int | Selected files still `pending` when the job started |
 | `processed` | int | Results recorded so far |
 | `cancel_requested` | bool | Set when the user asks to stop; the worker finishes the current file, then stops |
+| `current_file` | string or null | Filename being processed, updated before each file |
+| `current_path` | string or null | Source path of the file being processed |
 | `results` | array of objects | Per-file `file_id`, `filename`, `status`, `path`, `message` |
 | `started_at` | datetime | |
+| `updated_at` | datetime | Last worker heartbeat |
 | `finished_at` | datetime or null | |
-| `error` | string or null | Reason the job failed as a whole |
+| `error` | string or null | Reason the job failed or was interrupted |
 
 ## Collection: `playlists`
 
@@ -165,12 +168,13 @@ Playlist export is a filesystem operation, not a collection. It resolves the tar
 ## Lifecycle
 
 1. Scan creates a `scans` document and `files` documents with status `pending`.
-2. Import creates an `imports` job, then creates a `tracks` document only after the output codec, bitrate and fingerprint are verified, and sets `files.status = imported`, `files.track_id` and clears `error`. The exact fingerprint is accepted directly; transcoded audio is compared with a small bit-error tolerance. The job records each result so the progress page can show `processed / total`. A cancel request is checked before each file: the current file finishes, then the job stops with status `cancelled` and unprocessed files stay `pending`.
-3. A failed import leaves `files.status = pending` with `error`, so the next import retries it.
-4. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
-5. Duplicate resolution keeps the repository track and applies one decision to every extra copy: `kept` leaves the file in place, `moved` moves it to `duplicates/`, `trashed` moves it to `trash/`, `deleted` removes it. The file gets `resolution` and `resolved_at`; moved or deleted copies also get status `skipped`.
-6. A duplicate group is derived from `tracks` plus unresolved `files` with the same fingerprint. Missing source paths, `error` files and resolved files do not appear.
-7. Unsupported files are counted on the scan; unreadable supported files are stored with status `error` for visibility.
-8. Removing a track from the catalog deletes the `tracks` document, clears file references, and keeps the repository file. The removal is refused if any playlist references the track.
-9. Playlists reference tracks by ID in array order. Deleting a playlist removes only its `playlists` document. Export copies the available files and writes the `.m3u8`; it never modifies `tracks` or `files`.
-10. Sources outside `MUSIC_ROOT` import normally. Their originals or duplicate copies are moved to `<trash|duplicates>/external/<filename>` with collision-safe names, so the music root stays the only place for repository outputs.
+2. Import creates an `imports` job, then creates a `tracks` document only after the output codec, bitrate and fingerprint are verified, and sets `files.status = imported`, `files.track_id` and clears `error`. The exact fingerprint is accepted directly; transcoded audio is compared with a small bit-error tolerance. Before each file, the job records `current_file` and `current_path`; after each file it increments `processed` and stores the result, so the progress page can show the current filename, `processed / total` and any per-file errors. A cancel request is checked before each file: the current file finishes, then the job stops with status `cancelled` and unprocessed files stay `pending`.
+3. Import workers run inside the app process. On startup, any job still marked `running` is set to `interrupted` with an explanatory `error`, `current_file` is cleared, the job's partial `.part` files are removed, and its unprocessed files stay `pending` so a later import can retry them.
+4. A failed import leaves `files.status = pending` with `error`, so the next import retries it.
+5. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
+6. Duplicate resolution keeps the repository track and applies one decision to every extra copy: `kept` leaves the file in place, `moved` moves it to `duplicates/`, `trashed` moves it to `trash/`, `deleted` removes it. The file gets `resolution` and `resolved_at`; moved or deleted copies also get status `skipped`.
+7. A duplicate group is derived from `tracks` plus unresolved `files` with the same fingerprint. Missing source paths, `error` files and resolved files do not appear.
+8. Unsupported files are counted on the scan; unreadable supported files are stored with status `error` for visibility.
+9. Removing a track from the catalog deletes the `tracks` document, clears file references, and keeps the repository file. The removal is refused if any playlist references the track.
+10. Playlists reference tracks by ID in array order. Deleting a playlist removes only its `playlists` document. Export copies the available files and writes the `.m3u8`; it never modifies `tracks` or `files`.
+11. Sources outside `MUSIC_ROOT` import normally. Their originals or duplicate copies are moved to `<trash|duplicates>/external/<filename>` with collision-safe names, so the music root stays the only place for repository outputs.

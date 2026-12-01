@@ -109,6 +109,10 @@
     @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-rose-500/15 text-rose-300;
   }
 
+  .status-interrupted {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-500/15 text-amber-300;
+  }
+
   .nav-link {
     @apply rounded-md px-3 py-1.5 text-sm font-medium text-slate-400 transition hover:bg-slate-800 hover:text-white;
   }

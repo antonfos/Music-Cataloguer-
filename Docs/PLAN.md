@@ -230,6 +230,15 @@ Status: complete (2026-12-01). 199 tests pass locally and in the dev image.
 - While stopping, the page shows that state and keeps refreshing. Once the worker stops, it returns to `/import?cancelled=1` with a notice.
 - Tests: stopping between files, the cancel request, the stopping state, the redirect and notice, and a job that processes one file then cancels.
 
+### Bug fix - import stuck after a server restart
+Status: complete (2026-12-01). 207 tests pass locally and in the dev image.
+- An import showed `576 of 25883` for over 20 minutes on a 5 MB MP3. The source file was readable, no `ffmpeg` or `fpcalc` process was running, and a 0-byte `.part` file had been created at 17:22:50.
+- The dev server logs showed `WatchFiles detected changes ... Reloading` at 17:22:50.894 and `Application shutdown complete` at 17:22:51.012, while the `.part` file appeared at 17:22:50.993. The import thread ran inside the reloaded app process, so it was killed mid-copy and the job stayed `running` forever. The file was not large; the reload was caused by source edits during the import.
+- Import jobs now record `current_file` and `current_path` before each file, and `updated_at` as a heartbeat. The progress page shows the current filename and the last five per-file errors from this run.
+- On startup, any job still marked `running` is set to `interrupted` with an explanatory error, its partial `.part` files are removed, and unprocessed files stay pending.
+- Retried nothing automatically: the two orphaned jobs (576 and 1547 processed) were marked interrupted and their files kept their state. Pending files can be imported again.
+- Tests: start/progress ordering, current-file recording, current-file and error display, interrupted page, startup recovery, and `.part` cleanup.
+
 ### Bug fix - corrupt embedded cover art
 Status: complete (2026-12-01). 200 tests pass locally and in the dev image.
 - The last import produced 18 `No JPEG data found` / `mjpeg` errors from two Gerry Rafferty FLAC albums.

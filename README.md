@@ -149,7 +149,9 @@ docker compose -f compose.dev.yml exec app python -m app import --originals keep
 
 Selected paths restrict the run to matching catalog entries. Without paths, every pending file is imported.
 
-The web import runs in the background. After you submit, the progress page shows how many files have been processed, a progress bar, and refreshes itself until the results are ready. Large FLAC files can take a while to transcode.
+The web import runs in the background. After you submit, the progress page shows how many files have been processed, a progress bar, the file currently being imported, and any files that failed in this run. It refreshes itself until the results are ready. Large FLAC files can take a while to transcode.
+
+Import workers run inside the app process, so restarting the server stops a running import. On startup the job is marked `interrupted` with an explanation, partial `.part` files are removed, already imported files are kept, and the rest stay pending. Start the import again to continue with the remaining files.
 
 While a job is running, **Stop after current file** requests a stop. The file already being processed finishes, the remaining files stay pending, and the progress page returns to the pending list with a notice.
 

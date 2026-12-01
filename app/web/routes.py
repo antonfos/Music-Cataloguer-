@@ -155,12 +155,25 @@ def _run_import(
     original_policy: str,
     dry_run: bool,
 ) -> None:
+    def starting(document: dict) -> None:
+        db.imports.update_one(
+            {"_id": import_id},
+            {
+                "$set": {
+                    "current_file": document["filename"],
+                    "current_path": document["path"],
+                    "updated_at": datetime.now(UTC),
+                }
+            },
+        )
+
     def record(result) -> None:
         db.imports.update_one(
             {"_id": import_id},
             {
                 "$inc": {"processed": 1},
                 "$push": {"results": _result_document(result)},
+                "$set": {"updated_at": datetime.now(UTC)},
             },
         )
 
@@ -177,6 +190,7 @@ def _run_import(
             dry_run=dry_run,
             on_progress=record,
             should_stop=should_stop,
+            on_file_start=starting,
         )
     except Exception as exc:
         log.exception("import %s failed", import_id)
@@ -186,7 +200,10 @@ def _run_import(
                 "$set": {
                     "status": "error",
                     "error": str(exc),
+                    "current_file": None,
+                    "current_path": None,
                     "finished_at": datetime.now(UTC),
+                    "updated_at": datetime.now(UTC),
                 }
             },
         )
@@ -202,7 +219,10 @@ def _run_import(
         {
             "$set": {
                 "status": "cancelled" if stopped else "complete",
+                "current_file": None,
+                "current_path": None,
                 "finished_at": datetime.now(UTC),
+                "updated_at": datetime.now(UTC),
             }
         },
     )
@@ -213,6 +233,36 @@ def _import_job(db, import_id: str) -> dict:
     if job is None:
         raise HTTPException(status_code=404)
     return job
+
+
+INTERRUPTED_MESSAGE = (
+    "The import stopped because the server restarted while it was running. "
+    "Files that finished importing were kept; the rest are still pending."
+)
+
+
+def _recover_interrupted_imports(db, repo_dir: Path) -> int:
+    now = datetime.now(UTC)
+    result = db.imports.update_many(
+        {"status": "running"},
+        {
+            "$set": {
+                "status": "interrupted",
+                "current_file": None,
+                "current_path": None,
+                "error": INTERRUPTED_MESSAGE,
+                "finished_at": now,
+                "updated_at": now,
+            }
+        },
+    )
+    if not result.modified_count:
+        return 0
+
+    if repo_dir.is_dir():
+        for partial in repo_dir.rglob("*.part"):
+            partial.unlink(missing_ok=True)
+    return result.modified_count
 
 
 def _recent_scans(db):
@@ -246,6 +296,10 @@ async def lifespan(app: FastAPI):
         if client is not None:
             client.close()
         raise RuntimeError(f"cannot reach MongoDB at {settings.mongodb_uri}: {exc}") from exc
+
+    recovered = _recover_interrupted_imports(app.state.db, settings.repo_dir)
+    if recovered:
+        log.warning("marked %d running import(s) as interrupted", recovered)
 
     log.info("connected to MongoDB database %s", settings.db_name)
     try:
@@ -467,7 +521,10 @@ def create_app(
                 "results": [],
                 "error": None,
                 "cancel_requested": False,
+                "current_file": None,
+                "current_path": None,
                 "started_at": datetime.now(UTC),
+                "updated_at": datetime.now(UTC),
                 "finished_at": None,
             }
         ).inserted_id

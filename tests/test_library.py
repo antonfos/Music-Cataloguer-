@@ -251,6 +251,28 @@ def test_import_reports_progress_for_each_file(settings, db):
     assert [result.filename for result in seen] == ["one.flac", "two.flac"]
 
 
+def test_import_reports_each_file_as_it_starts(settings, db):
+    first = add_file(settings, db, name="one.flac")
+    second = add_file(settings, db, name="two.flac")
+    events = []
+
+    import_files(
+        settings,
+        db,
+        [first, second],
+        dry_run=True,
+        on_file_start=lambda document: events.append(("start", document["filename"])),
+        on_progress=lambda result: events.append(("done", result.filename)),
+    )
+
+    assert events == [
+        ("start", "one.flac"),
+        ("done", "one.flac"),
+        ("start", "two.flac"),
+        ("done", "two.flac"),
+    ]
+
+
 def test_import_stops_between_files(settings, db):
     first = add_file(settings, db, name="one.flac")
     second = add_file(settings, db, name="two.flac")
