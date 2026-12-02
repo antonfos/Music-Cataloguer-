@@ -135,7 +135,7 @@ Inside Docker, the app only sees mounted paths. `/music` and `$HOME/Music` are m
 docker compose -f compose.dev.yml exec app python -m app scan /downloads
 ```
 
-Supported formats are `.mp3` and `.flac`. Scans skip the configured `repo`, `trash`, `duplicates` and `exports` folders. New files are stored as `pending`. Sources outside `MUSIC_ROOT` import normally; if their originals are trashed or moved as duplicates, they go under `trash/external/` or `duplicates/external/`.
+Supported formats are `.mp3` and `.flac`. Scans skip the configured `repo`, `trash`, `duplicates` and `exports` folders, and scanning any of those folders or a subfolder is rejected. New files are stored as `pending`. Sources outside `MUSIC_ROOT` import normally; if their originals are trashed or moved as duplicates, they go under `trash/external/` or `duplicates/external/`.
 
 ## Importing
 
@@ -168,7 +168,7 @@ A failed import leaves the file `pending` with an `error` message so it can be r
 
 ## Duplicates
 
-Open `http://127.0.0.1:8000/duplicates`. Files and repository tracks are grouped by fingerprint. Each group shows the copy that will be kept and every extra copy, with the total wasted size.
+Open `http://127.0.0.1:8000/duplicates`. Files and repository tracks are grouped by fingerprint. File copies inside the repository are never treated as duplicates, even if one was scanned directly. Each group shows the copy that will be kept and every extra copy, with the total wasted size.
 
 A group with a repository track always keeps that track. A group without one keeps the first file until it is imported. For each group choose:
 

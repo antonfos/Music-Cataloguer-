@@ -173,7 +173,7 @@ Playlist export is a filesystem operation, not a collection. It resolves the tar
 4. A failed import leaves `files.status = pending` with `error`, so the next import retries it.
 5. A file whose fingerprint matches a track is marked `duplicate` with `duplicate_of`.
 6. Duplicate resolution keeps the repository track and applies one decision to every extra copy: `kept` leaves the file in place, `moved` moves it to `duplicates/`, `trashed` moves it to `trash/`, `deleted` removes it. The file gets `resolution` and `resolved_at`; moved or deleted copies also get status `skipped`.
-7. A duplicate group is derived from `tracks` plus unresolved `files` with the same fingerprint. Missing source paths, `error` files and resolved files do not appear.
+7. A duplicate group is derived from `tracks` plus unresolved `files` with the same fingerprint. Files whose path is a track path or lies under the repository are ignored, as are missing source paths, `error` files and resolved files.
 8. Unsupported files are counted on the scan; unreadable supported files are stored with status `error` for visibility.
 9. Removing a track from the catalog deletes the `tracks` document, clears file references, and keeps the repository file. The removal is refused if any playlist references the track.
 10. Playlists reference tracks by ID in array order. Deleting a playlist removes only its `playlists` document. Export copies the available files and writes the `.m3u8`; it never modifies `tracks` or `files`.

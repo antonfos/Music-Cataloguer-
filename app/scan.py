@@ -43,7 +43,7 @@ def validate_scan_root(root: str | Path, settings: Settings) -> Path:
 
     if not folder.is_dir():
         raise ValueError(f"not a directory: {folder}")
-    if folder in excluded_dirs(settings):
+    if any(folder.is_relative_to(excluded) for excluded in excluded_dirs(settings)):
         raise ValueError(f"cannot scan an output folder: {folder}")
     return folder
 

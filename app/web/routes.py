@@ -576,7 +576,9 @@ def create_app(
 
     @app.get("/duplicates")
     def duplicates_page(request: Request):
-        groups = find_duplicate_groups(request.app.state.db)
+        db = request.app.state.db
+        settings = request.app.state.settings
+        groups = find_duplicate_groups(db, settings.repo_dir)
         return templates.TemplateResponse(
             request,
             "duplicates.html",
@@ -598,7 +600,7 @@ def create_app(
         settings = request.app.state.settings
 
         if action not in RESOLUTION_ACTIONS:
-            groups = find_duplicate_groups(db)
+            groups = find_duplicate_groups(db, settings.repo_dir)
             return templates.TemplateResponse(
                 request,
                 "duplicates.html",

@@ -154,6 +154,27 @@ def test_missing_source_is_not_grouped(settings, db):
     assert find_duplicate_group(db, "fp") is None
 
 
+def test_repository_file_is_not_a_duplicate(settings, db):
+    add_track(settings, db)
+    repo_copy = settings.repo_dir / "Artist" / "Artist - Song copy.mp3"
+    add_file(settings, db, size=50, status="pending", path=repo_copy)
+
+    assert find_duplicate_groups(db, settings.repo_dir) == []
+
+    with pytest.raises(LookupError):
+        resolve_group(settings, db, "fp", "delete")
+
+    assert repo_copy.exists()
+
+
+def test_file_at_a_track_path_is_not_a_duplicate(settings, db):
+    track_id = add_track(settings, db)
+    track = db.tracks.find_one({"_id": track_id})
+    add_file(settings, db, path=Path(track["path"]))
+
+    assert find_duplicate_groups(db) == []
+
+
 def test_keep_marks_copies_resolved_without_moving(settings, db):
     track_id = add_track(settings, db)
     file_id = add_file(settings, db)

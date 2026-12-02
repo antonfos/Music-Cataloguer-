@@ -104,7 +104,9 @@ def _file_copy(document: dict) -> DuplicateCopy:
 
 
 def _collect(
-    db: Database, fingerprint: str | None = None
+    db: Database,
+    fingerprint: str | None = None,
+    repo_dir: Path | None = None,
 ) -> tuple[dict[str, list[DuplicateCopy]], dict[str, dict]]:
     file_query: dict = {
         "fingerprint": {"$ne": None},
@@ -118,6 +120,10 @@ def _collect(
 
     files = list(db.files.find(file_query, FILE_FIELDS).sort("path", 1))
     tracks = list(db.tracks.find(track_query, TRACK_FIELDS))
+    track_paths = {
+        Path(document["path"]) for document in tracks if document.get("path")
+    }
+    repo_root = repo_dir.resolve() if repo_dir is not None else None
 
     copies: dict[str, list[DuplicateCopy]] = {}
     metadata: dict[str, dict] = {}
@@ -130,9 +136,14 @@ def _collect(
         metadata[key] = document
 
     for document in files:
+        path = Path(document["path"])
+        if path in track_paths:
+            continue
+        if repo_root is not None and path.resolve().is_relative_to(repo_root):
+            continue
         key = document["fingerprint"]
         copy = _file_copy(document)
-        if not Path(copy.path).is_file():
+        if not path.is_file():
             continue
         copies.setdefault(key, []).append(copy)
         metadata.setdefault(key, {"tags": document.get("tags") or {}})
@@ -171,8 +182,10 @@ def _group(
     )
 
 
-def find_duplicate_groups(db: Database) -> list[DuplicateGroup]:
-    copies, metadata = _collect(db)
+def find_duplicate_groups(
+    db: Database, repo_dir: Path | None = None
+) -> list[DuplicateGroup]:
+    copies, metadata = _collect(db, repo_dir=repo_dir)
     groups = [
         _group(fingerprint, items, metadata)
         for fingerprint, items in copies.items()
@@ -181,8 +194,10 @@ def find_duplicate_groups(db: Database) -> list[DuplicateGroup]:
     return sorted(groups, key=lambda group: (group.artist.lower(), group.title.lower()))
 
 
-def find_duplicate_group(db: Database, fingerprint: str) -> DuplicateGroup | None:
-    copies, metadata = _collect(db, fingerprint)
+def find_duplicate_group(
+    db: Database, fingerprint: str, repo_dir: Path | None = None
+) -> DuplicateGroup | None:
+    copies, metadata = _collect(db, fingerprint, repo_dir=repo_dir)
     items = copies.get(fingerprint, [])
     if len(items) < 2:
         return None
@@ -210,7 +225,7 @@ def resolve_group(
     if action not in RESOLUTION_ACTIONS:
         raise ValueError(f"unknown duplicate action: {action}")
 
-    group = find_duplicate_group(db, fingerprint)
+    group = find_duplicate_group(db, fingerprint, settings.repo_dir)
     if group is None:
         raise LookupError(f"no duplicate group for {fingerprint}")
 

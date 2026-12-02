@@ -105,3 +105,11 @@ def test_output_folder_cannot_be_scanned(settings, db):
 
     with pytest.raises(ValueError, match="output folder"):
         scan_folder(settings, db, settings.repo_dir)
+
+
+def test_output_subfolder_cannot_be_scanned(settings, db):
+    folder = settings.repo_dir / "Artist" / "Album"
+    folder.mkdir(parents=True)
+
+    with pytest.raises(ValueError, match="output folder"):
+        scan_folder(settings, db, folder)

@@ -29,8 +29,8 @@ def add_track(settings, db, size=100):
     ).inserted_id
 
 
-def add_duplicate(settings, db, name="copy.flac", size=50):
-    path = settings.music_root / "inbox" / name
+def add_duplicate(settings, db, name="copy.flac", size=50, path=None):
+    path = path or settings.music_root / "inbox" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"y" * size)
     now = datetime.now(UTC)
@@ -154,3 +154,22 @@ def test_keep_action_leaves_the_file(client, settings, db):
     document = db.files.find_one({"_id": file_id})
     assert document["resolution"] == "kept"
     assert Path(document["path"]).exists()
+
+
+def test_repository_copy_is_not_offered_as_a_duplicate(client, settings, db):
+    add_track(settings, db)
+    repo_copy = settings.repo_dir / "Artist" / "Artist - Song copy.mp3"
+    add_duplicate(settings, db, path=repo_copy)
+
+    page = client.get("/duplicates")
+
+    assert page.status_code == 200
+    assert "No duplicate groups" in page.text
+
+    response = client.post(
+        "/duplicates/resolve",
+        data={"fingerprint": "fp", "action": "delete"},
+    )
+
+    assert response.status_code == 404
+    assert repo_copy.exists()

@@ -5,6 +5,17 @@ Scope: the whole repository at commit `53434b4` (`app/`, `tests/`, Docker and co
 
 Method: static read of all application code, templates, JS, Docker/compose and scripts. I could not run the test suite or ruff in this environment (`uv`, `pytest`, `ruff`, `ffmpeg` and `fpcalc` are not installed), so no claim below was proven by execution. Each finding cites the code that supports it.
 
+## Status at 2026-12-02
+
+Re-checked against `00c1364`, after the import progress, cancellation and restart-recovery work.
+
+- **H1 fixed:** scan roots inside any output folder are rejected, and duplicate collection ignores file copies at a track path or under `repo/`. Covered at the scan, dedupe and web layers.
+- **M2 partly fixed:** imports are marked `interrupted` on startup and partial `.part` files are removed. Scans still stay `running` after a restart.
+- **L2 partly fixed:** "Import all pending" removes the repeated-200-files workflow, but the `imports` document still grows with `results` and `file_ids`.
+- **L3 partly fixed:** transcoding now uses only the audio stream, so artwork is no longer encoded, but `write_tags` still replaces the whole tag and drops fields.
+- **Test gaps:** gap 1 is now closed. Gap 6 is covered for imports but not scans. Gaps 2-5 remain open.
+- All other findings remain open as written.
+
 ## Summary
 
 The codebase is small, readable and follows the "keep it simple" standard in `AGENT.md`. Module boundaries are clean (`scan` / `library` / `dedupe` / `playlists` / `catalog`), the destructive path in `import_file` is careful (temp file, verify codec, bitrate and fingerprint, then rename, then DB write, then touch the original), and the test suite is broad (about 3,300 lines, unit plus integration plus web).
@@ -23,6 +34,8 @@ Severity scale: High (data loss or wrong core behaviour), Medium (real bug or ri
 ## High
 
 ### H1. A scan inside the repository can make the Duplicates page delete repository files
+
+**Status: fixed 2026-12-02.**
 
 `app/scan.py:41-48` `validate_scan_root` rejects a root only if it is exactly one of the output folders. `iter_files` (`scan.py:51-58`) only prunes excluded directories among `dirnames`, never the root itself. Scanning `/music/repo/Artist` (or any subfolder of `repo`, `trash`, `duplicates`, `exports`) is therefore accepted. The folder picker in `routes.py:320-357` allows navigating there, since it only hides the output folders as children.
 

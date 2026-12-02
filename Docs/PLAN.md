@@ -248,6 +248,14 @@ Status: complete (2026-12-01). 200 tests pass locally and in the dev image.
 - Retried all 18 with originals kept: 18 imported, 0 errors. Outputs probe as MP3 192 kbps and stream correctly.
 - Added an integration test with a FLAC containing an invalid JPEG picture. It failed before the map change and passes now.
 
+### Bug fix - code review H1: repository files protected
+Status: complete (2026-12-02). 211 tests pass locally and in the dev image.
+- The code review found that a scan rooted inside an output folder was accepted, and the resulting file could be grouped with its own repository track. A delete, trash or move on the Duplicates page could then remove the repository file.
+- `validate_scan_root` now rejects the repo, trash, duplicates and exports folders, and any folder inside them.
+- Duplicate collection ignores file copies at a track path and any file under the repository. `resolve_group` passes the repository root, so destructive actions cannot touch a repository file.
+- A scanned repository copy no longer appears on `/duplicates`, and resolving its fingerprint returns 404.
+- Tests: output subfolder scan rejected, repository copy not grouped, file at a track path not grouped, and the web page plus resolve path leave the repository file intact.
+
 ### Phase 6 - Hardening and documentation
 Status: complete (2026-11-30). 190 tests pass locally and in the dev image.
 - End-to-end test (`tests/test_end_to_end.py`) drives the web routes with real audio: scan three fixtures, import two and detect the third as a duplicate, resolve the duplicate to trash, create a playlist, add tracks in order, export it, and verify the copied files, `.m3u8` order and library search.
