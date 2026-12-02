@@ -235,6 +235,86 @@ def _import_job(db, import_id: str) -> dict:
     return job
 
 
+def _run_dedupe(
+    settings: Settings,
+    db,
+    run_id: ObjectId,
+    groups: list[tuple[str, str]],
+    action: str,
+    dry_run: bool,
+) -> None:
+    try:
+        for fingerprint, label in groups:
+            db.dedupe_runs.update_one(
+                {"_id": run_id},
+                {
+                    "$set": {
+                        "current_fingerprint": fingerprint,
+                        "current_label": label,
+                        "updated_at": datetime.now(UTC),
+                    }
+                },
+            )
+            try:
+                result = resolve_group(settings, db, fingerprint, action, dry_run)
+            except LookupError:
+                db.dedupe_runs.update_one(
+                    {"_id": run_id},
+                    {
+                        "$inc": {"processed": 1, "skipped": 1},
+                        "$set": {"updated_at": datetime.now(UTC)},
+                    },
+                )
+                continue
+
+            update: dict = {
+                "$inc": {
+                    "processed": 1,
+                    "duplicates": len(result.duplicates),
+                    "bytes": result.size_bytes,
+                    "errors": len(result.messages),
+                },
+                "$set": {"updated_at": datetime.now(UTC)},
+            }
+            if result.messages:
+                update["$push"] = {
+                    "messages": {
+                        "$each": [f"{label}: {message}" for message in result.messages],
+                        "$slice": -50,
+                    }
+                }
+            db.dedupe_runs.update_one({"_id": run_id}, update)
+    except Exception as exc:
+        log.exception("duplicate cleanup %s failed", run_id)
+        db.dedupe_runs.update_one(
+            {"_id": run_id},
+            {
+                "$set": {
+                    "status": "error",
+                    "error": str(exc),
+                    "current_fingerprint": None,
+                    "current_label": None,
+                    "finished_at": datetime.now(UTC),
+                    "updated_at": datetime.now(UTC),
+                }
+            },
+        )
+        return
+
+    db.dedupe_runs.update_one(
+        {"_id": run_id},
+        {
+            "$set": {
+                "status": "complete",
+                "current_fingerprint": None,
+                "current_label": None,
+                "finished_at": datetime.now(UTC),
+                "updated_at": datetime.now(UTC),
+            }
+        },
+    )
+
+
 INTERRUPTED_MESSAGE = (
     "The import stopped because the server restarted while it was running. "
     "Files that finished importing were kept; the rest are still pending."
@@ -263,6 +343,41 @@ def _recover_interrupted_imports(db, repo_dir: Path) -> int:
         for partial in repo_dir.rglob("*.part"):
             partial.unlink(missing_ok=True)
     return result.modified_count
+
+
+DEDUPE_INTERRUPTED_MESSAGE = (
+    "The duplicate cleanup stopped because the server restarted while it was running. "
+    "Groups already handled were kept; the rest are still listed."
+)
+
+
+def _recover_interrupted_dedupe_runs(db) -> int:
+    now = datetime.now(UTC)
+    result = db.dedupe_runs.update_many(
+        {"status": "running"},
+        {
+            "$set": {
+                "status": "interrupted",
+                "current_fingerprint": None,
+                "current_label": None,
+                "error": DEDUPE_INTERRUPTED_MESSAGE,
+                "finished_at": now,
+                "updated_at": now,
+            }
+        },
+    )
+    return result.modified_count
+
+
+def _duplicates_context(db, settings: Settings, error: str | None = None) -> dict:
+    groups = find_duplicate_groups(db, settings.repo_dir)
+    running = db.dedupe_runs.find_one({"status": "running"}, sort=[("started_at", -1)])
+    return {
+        "groups": groups,
+        "total_bytes": sum(group.wasted_bytes for group in groups),
+        "error": error,
+        "running_run": running,
+    }
 
 
 def _recent_scans(db):
@@ -300,6 +415,10 @@ async def lifespan(app: FastAPI):
     recovered = _recover_interrupted_imports(app.state.db, settings.repo_dir)
     if recovered:
         log.warning("marked %d running import(s) as interrupted", recovered)
+
+    recovered_runs = _recover_interrupted_dedupe_runs(app.state.db)
+    if recovered_runs:
+        log.warning("marked %d running duplicate cleanup(s) as interrupted", recovered_runs)
 
     log.info("connected to MongoDB database %s", settings.db_name)
     try:
@@ -576,18 +695,10 @@ def create_app(
 
     @app.get("/duplicates")
     def duplicates_page(request: Request):
-        db = request.app.state.db
-        settings = request.app.state.settings
-        groups = find_duplicate_groups(db, settings.repo_dir)
-        return templates.TemplateResponse(
-            request,
-            "duplicates.html",
-            {
-                "groups": groups,
-                "total_bytes": sum(group.wasted_bytes for group in groups),
-                "error": None,
-            },
+        context = _duplicates_context(
+            request.app.state.db, request.app.state.settings
         )
+        return templates.TemplateResponse(request, "duplicates.html", context)
 
     @app.post("/duplicates/resolve")
     def resolve_duplicates(
@@ -600,15 +711,11 @@ def create_app(
         settings = request.app.state.settings
 
         if action not in RESOLUTION_ACTIONS:
-            groups = find_duplicate_groups(db, settings.repo_dir)
+            context = _duplicates_context(db, settings, "unknown duplicate action")
             return templates.TemplateResponse(
                 request,
                 "duplicates.html",
-                {
-                    "groups": groups,
-                    "total_bytes": sum(group.wasted_bytes for group in groups),
-                    "error": "unknown duplicate action",
-                },
+                context,
                 status_code=400,
             )
 
@@ -621,6 +728,95 @@ def create_app(
             request,
             "duplicate_results.html",
             {"result": result},
+        )
+
+    @app.post("/duplicates/resolve-all")
+    def resolve_all_duplicates(
+        request: Request,
+        action: str = Form(""),
+        dry_run: bool = Form(False),
+    ):
+        db = request.app.state.db
+        settings = request.app.state.settings
+
+        if action not in RESOLUTION_ACTIONS:
+            context = _duplicates_context(db, settings, "choose a duplicate action")
+            return templates.TemplateResponse(
+                request,
+                "duplicates.html",
+                context,
+                status_code=400,
+            )
+
+        running = db.dedupe_runs.find_one(
+            {"status": "running"}, sort=[("started_at", -1)]
+        )
+        if running is not None:
+            return RedirectResponse(
+                f"/duplicates/runs/{running['_id']}", status_code=303
+            )
+
+        groups = find_duplicate_groups(db, settings.repo_dir)
+        if not groups:
+            context = _duplicates_context(
+                db, settings, "no duplicate groups to process"
+            )
+            return templates.TemplateResponse(
+                request,
+                "duplicates.html",
+                context,
+                status_code=400,
+            )
+
+        now = datetime.now(UTC)
+        run_id = db.dedupe_runs.insert_one(
+            {
+                "status": "running",
+                "action": action,
+                "dry_run": dry_run,
+                "total": len(groups),
+                "processed": 0,
+                "skipped": 0,
+                "duplicates": 0,
+                "bytes": 0,
+                "errors": 0,
+                "messages": [],
+                "current_fingerprint": None,
+                "current_label": None,
+                "started_at": now,
+                "updated_at": now,
+                "finished_at": None,
+                "error": None,
+            }
+        ).inserted_id
+
+        Thread(
+            target=_run_dedupe,
+            args=(
+                settings,
+                db,
+                run_id,
+                [(group.fingerprint, f"{group.artist} - {group.title}") for group in groups],
+                action,
+                dry_run,
+            ),
+            daemon=True,
+        ).start()
+        return RedirectResponse(f"/duplicates/runs/{run_id}", status_code=303)
+
+    @app.get("/duplicates/runs/{run_id}")
+    def dedupe_run_page(request: Request, run_id: str):
+        run = request.app.state.db.dedupe_runs.find_one(
+            {"_id": _object_id(run_id)}
+        )
+        if run is None:
+            raise HTTPException(status_code=404)
+
+        percent = round(run["processed"] / run["total"] * 100) if run["total"] else 0
+        return templates.TemplateResponse(
+            request,
+            "dedupe_run.html",
+            {"run": run, "percent": percent},
         )
 
     @app.get("/library")

@@ -1,7 +1,6 @@
 from dataclasses import asdict
 from datetime import UTC, datetime
 
-import pytest
 from bson import ObjectId
 from fastapi.testclient import TestClient
 
@@ -13,20 +12,6 @@ from app.web.routes import (
     _run_import,
     create_app,
 )
-
-
-class ImmediateThread:
-    def __init__(self, target, args, daemon):
-        self.target = target
-        self.args = args
-
-    def start(self):
-        self.target(*self.args)
-
-
-@pytest.fixture
-def immediate_thread(monkeypatch):
-    monkeypatch.setattr("app.web.routes.Thread", ImmediateThread)
 
 
 def add_pending(settings, db, name="song.mp3"):

@@ -32,6 +32,7 @@ Status: complete (2026-11-30). All phases are implemented and tested.
 | 24 | Playlist export | Export folders must resolve under `/music/exports`; the `.m3u8` uses relative filenames and copies are collision-safe; missing files and removed tracks are reported and omitted | Produces a portable folder without leaking writes outside the music root |
 | 25 | Styling | Tailwind CSS v4 compiled with the pinned CLI in `node:22-alpine`; the generated `app.css` is committed because dev bind-mounts `./app` | Works with the host's older Node and keeps the runtime image free of Node |
 | 26 | Import progress | An import runs as a tracked `imports` job in a background thread. The progress page shows `processed / total`, a progress bar and refreshes every 2 seconds until it redirects to the results | Importing and transcoding can be slow; the user needs visible progress without an SPA or websocket |
+| 27 | Bulk duplicate cleanup | The Duplicates page offers one required action at the top, applied to every group as a tracked `dedupe_runs` job. The progress page shows the current group and a summary; only one run is allowed at a time, dry run is available, and startup marks a running job interrupted | Cleaning many groups one by one is slow; a single tracked job gives progress and a summary without an SPA, and the one-run guard keeps destructive work predictable |
 
 Deferred (not in initial scope): multi-disc numbering, online metadata enrichment, additional formats (`.m4a`, `.ogg`, `.wav`), remote access/authentication, parallel scanning, registry publishing, CI.
 
@@ -255,6 +256,16 @@ Status: complete (2026-12-02). 211 tests pass locally and in the dev image.
 - Duplicate collection ignores file copies at a track path and any file under the repository. `resolve_group` passes the repository root, so destructive actions cannot touch a repository file.
 - A scanned repository copy no longer appears on `/duplicates`, and resolving its fingerprint returns 404.
 - Tests: output subfolder scan rejected, repository copy not grouped, file at a track path not grouped, and the web page plus resolve path leave the repository file intact.
+
+### Bulk duplicate cleanup
+Status: complete (2026-12-02). 219 tests pass locally and in the dev image.
+- The Duplicates page has a **Process all duplicate groups** form at the top. The action select starts empty and is required; keep, move, trash and delete are offered, with an optional dry run. A browser confirm guards the submit.
+- `POST /duplicates/resolve-all` records a `dedupe_runs` job and resolves every current group in a background thread with the chosen action. A second request while a run is active redirects to that run instead of starting another.
+- `GET /duplicates/runs/{run_id}` shows the current group and fingerprint, a progress bar over the group total, and a summary of groups, copies, size and errors. The page refreshes every 2 seconds while running and stops when complete.
+- Messages are capped at the last 50. Groups resolved before the worker reaches them are counted as skipped; per-copy failures are recorded without aborting the run.
+- A startup still marked `running` becomes `interrupted`, with groups already handled left resolved. Indexes are `{ status: 1 }` and `{ started_at: -1 }`.
+- Tests cover trashing every group, dry run, unknown action, no groups, the running-job redirect, progress display and startup recovery.
+- README and `Docs/Schema.md` document the form, the run lifecycle and the `dedupe_runs` fields.
 
 ### Phase 6 - Hardening and documentation
 Status: complete (2026-11-30). 190 tests pass locally and in the dev image.

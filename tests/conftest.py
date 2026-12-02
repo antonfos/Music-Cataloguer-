@@ -28,6 +28,21 @@ def db():
     return mongomock.MongoClient().music_catalog_test
 
 
+class ImmediateThread:
+    def __init__(self, target, args, daemon):
+        self.target = target
+        self.args = args
+        self.daemon = daemon
+
+    def start(self):
+        self.target(*self.args)
+
+
+@pytest.fixture
+def immediate_thread(monkeypatch):
+    monkeypatch.setattr("app.web.routes.Thread", ImmediateThread)
+
+
 @pytest.fixture
 def client(settings, db):
     app = create_app(settings=settings, db=db, verify_binaries=False)

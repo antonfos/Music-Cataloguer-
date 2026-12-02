@@ -93,7 +93,8 @@
   }
 
   .status-imported,
-  .status-finished {
+  .status-finished,
+  .status-complete {
     @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-emerald-500/15 text-emerald-300;
   }
 

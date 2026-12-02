@@ -25,6 +25,8 @@ def ensure_indexes(db: Database) -> None:
     db.files.create_index("scan_id")
 
     db.scans.create_index([("started_at", DESCENDING)])
+    db.dedupe_runs.create_index("status")
+    db.dedupe_runs.create_index([("started_at", DESCENDING)])
 
     name_index = db.playlists.index_information().get("name_1")
     if name_index is not None and not name_index.get("unique"):

@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Duplicate cleanup - Music Catalog{% endblock %}
+{% block head %}{% if run.status == "running" %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block content %}
+{% set status_label = {"complete": "Complete", "error": "Error", "interrupted": "Interrupted"}.get(run.status, run.status) %}
+<div class="mx-auto max-w-2xl">
+  <div class="mb-6">
+    <a href="/duplicates" class="text-sm">Back to duplicate groups</a>
+    <h1 class="mt-2 text-2xl font-semibold tracking-tight text-white">Duplicate cleanup{% if run.dry_run %} (dry run){% endif %}</h1>
+    <p class="mt-1 text-sm text-slate-400">Action: {{ run.action }}</p>
+  </div>
+
+  {% if run.get("error") %}<p class="error mb-4">{{ run.error }}</p>{% endif %}
+
+  <section class="card p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm text-slate-200">{{ run.processed }} of {{ run.total }} groups processed</p>
+      {% if run.status == "running" %}
+      <span class="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-indigo-300">
+        <span class="h-2 w-2 animate-pulse rounded-full bg-indigo-400"></span>
+        Running
+      </span>
+      {% else %}
+      <span class="status-{{ run.status }}">{{ status_label }}</span>
+      {% endif %}
+    </div>
+
+    <div id="dedupe-progress" class="mt-3 h-2 overflow-hidden rounded-full bg-slate-800" role="progressbar" aria-valuemin="0" aria-valuemax="{{ run.total }}" aria-valuenow="{{ run.processed }}">
+      <div class="h-full rounded-full bg-indigo-500" style="width: {{ percent }}%"></div>
+    </div>
+
+    <p class="mt-4 font-mono text-xs text-slate-500">{{ percent }}%</p>
+
+    {% if run.get("current_label") %}
+    <div class="mt-4 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
+      <p class="text-xs uppercase tracking-wide text-slate-500">Current group</p>
+      <p class="mt-1 text-sm text-slate-200">{{ run.current_label }}</p>
+      <p class="mt-1 break-all font-mono text-xs text-slate-500">{{ run.current_fingerprint }}</p>
+    </div>
+    {% elif run.status == "running" %}
+    <p class="hint mt-4">Preparing the next group...</p>
+    {% endif %}
+
+    {% if run.status == "running" %}
+    <p class="hint mt-2">This page refreshes automatically. Moving or deleting many files can take a while.</p>
+    {% endif %}
+  </section>
+
+  <section class="card mt-4 p-5">
+    <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-300">Summary{% if run.status == "running" %} so far{% endif %}</h2>
+    <dl class="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Groups</dt>
+        <dd class="mt-1 text-sm text-slate-200">{{ run.processed }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Copies</dt>
+        <dd class="mt-1 text-sm text-slate-200">{{ run.duplicates }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Size</dt>
+        <dd class="mt-1 text-sm text-slate-200">{{ run.bytes|filesize }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Errors</dt>
+        <dd class="mt-1 text-sm text-slate-200">{{ run.errors }}</dd>
+      </div>
+    </dl>
+    {% if run.skipped %}
+    <p class="hint mt-3">{{ run.skipped }} group(s) were already resolved and skipped.</p>
+    {% endif %}
+    {% if run.dry_run %}
+    <p class="hint mt-3">Dry run: no files or records were changed.</p>
+    {% endif %}
+  </section>
+
+  {% if run.get("messages") %}
+  <section class="card mt-4 p-5">
+    <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-300">Messages</h2>
+    <ul class="mt-3 space-y-2">
+      {% for message in run.messages %}
+      <li class="error break-all">{{ message }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if run.status != "running" %}
+  <p class="mt-6"><a href="/duplicates" class="btn">Back to duplicate groups</a></p>
+  {% endif %}
+</div>
+{% endblock %}

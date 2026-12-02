@@ -179,6 +179,8 @@ A group with a repository track always keeps that track. A group without one kee
 
 Dry run shows the planned duplicates without changing anything. Resolved files are recorded with `resolution` and no longer appear; the repository track and any playlist references are untouched. Name collisions in the destination get ` (2)`, ` (3)`.
 
+To apply one action to every group, choose an action in **Process all duplicate groups** at the top of the page and select **Process all duplicates**. The cleanup runs in the background; the progress page shows the current group and a summary of groups, copies, size and errors. A dry run is available, only one bulk cleanup runs at a time, and a server restart marks the run interrupted while keeping groups already handled.
+
 ## Library and player
 
 Open `http://127.0.0.1:8000/library`, which is also the home page. Search matches title, artist and album, and the artist, album, genre and year filters can be combined with the search. Choosing any filter applies it immediately. Results are sorted by artist, album, track and title, 50 per page.

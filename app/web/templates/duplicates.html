@@ -8,8 +8,36 @@
 
 {% if error %}<p class="error mb-4">{{ error }}</p>{% endif %}
 
+{% if running_run %}
+<p class="notice mb-4">A bulk cleanup is running. <a href="/duplicates/runs/{{ running_run._id }}">View progress</a>.</p>
+{% endif %}
+
 {% if groups %}
 <p class="mb-4 text-sm text-slate-400">{{ groups|length }} group(s), {{ total_bytes|filesize }} in duplicate copies.</p>
+
+{% if not running_run %}
+<section class="card mb-6 p-5">
+  <h2 class="text-lg font-semibold text-white">Process all duplicate groups</h2>
+  <p class="hint mt-1">Applies one action to every group listed below.</p>
+  <form method="post" action="/duplicates/resolve-all" class="mt-4 flex flex-wrap items-end gap-4" onsubmit="return confirm('Process every duplicate group with the selected action?')">
+    <label class="label">
+      Action
+      <select name="action" class="field" required>
+        <option value="" selected disabled>Choose an action</option>
+        <option value="keep">Keep all copies</option>
+        <option value="move">Move duplicates to folder</option>
+        <option value="trash">Move duplicates to trash</option>
+        <option value="delete">Delete duplicates permanently</option>
+      </select>
+    </label>
+    <label class="flex items-center gap-2 pb-2 text-sm text-slate-300">
+      <input type="checkbox" name="dry_run" class="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-indigo-500"> Dry run
+    </label>
+    <button type="submit" class="btn btn-primary">Process all duplicates</button>
+  </form>
+  <p class="hint mt-2">The action runs in the background. Progress and a summary are shown on the next page.</p>
+</section>
+{% endif %}
 
 <div class="space-y-6">
   {% for group in groups %}
